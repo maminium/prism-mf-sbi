@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
 
-# Fast defaults for verification (do not affect paper shipped configs).
+# Fast defaults for local verification runs.
 os.environ.setdefault("PRISM_VERTEX_HF_K_MEAN", "1")
 os.environ.setdefault("PRISM_VERTEX_K_HF_REPLICATES", "1")
 os.environ.setdefault("PRISM_VERTEX_CLEANUP", "1")
@@ -80,8 +80,14 @@ def check_tasks() -> None:
         x0 = prolif.get_observation(0)
         assert np.asarray(x0).size == 6
         x1 = non.get_observation(0)
-        assert np.asarray(x1).size in (5, 6)
-        _ok("tasks", f"obs dims prolif={np.asarray(x0).size} non={np.asarray(x1).size}")
+        assert np.asarray(x1).size == 5
+        th_hat = non.get_true_parameters(0)
+        assert np.asarray(th_hat).shape == (3,)
+        assert not np.allclose(th_hat, non.get_true_theta())
+        _ok(
+            "tasks",
+            f"obs dims prolif={np.asarray(x0).size} non={np.asarray(x1).size} theta_hat={np.asarray(th_hat)}",
+        )
     except Exception as exc:
         _fail("tasks", exc)
         traceback.print_exc()
@@ -328,6 +334,7 @@ def check_cli_help() -> None:
         _ok("CLI --help")
     except Exception as exc:
         _fail("CLI --help", exc)
+
 
 
 def main() -> int:

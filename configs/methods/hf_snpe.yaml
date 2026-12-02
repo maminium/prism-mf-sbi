@@ -7,5 +7,6 @@ hf_training_batch_size: 200
 hf_max_num_epochs: 200
 num_rounds: 5
 posterior_mix_alpha: 0.1
+loss_mode: ml
 num_posterior_samples: 2000
 c_hf: 1.0

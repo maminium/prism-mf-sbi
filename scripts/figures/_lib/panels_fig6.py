@@ -66,7 +66,7 @@ def _load_posteriors(exp_dir: Path) -> pd.DataFrame:
 
 
 FIG4_OUT_DIR = "fig 4"
-TRIANGLE_BLOCK_SIZE = (6.8, 6.8)
+TRIANGLE_BLOCK_SIZE = (3.4, 3.4)
 OPERATING_LF = "lf_DT05"
 OPERATING_BUDGET = "budget_lf_010000_hf_000500"
 
@@ -75,7 +75,7 @@ METHOD_SPECS: tuple[tuple[str, str, str, str], ...] = (
 )
 STACKED_STEM = "fig5_mf_sbi_calibration"
 FIG6_BLOCK_TITLES: dict[str, str] = {
-    "a": "MF-SBI posterior",
+    "a": "MF-SBI TARP and posterior",
     "b": "MF-SBI SBC",
 }
 PARAM_LABELS = (r"$\Lambda$", r"$\Gamma$")
@@ -123,7 +123,7 @@ def _kde_2d_contour(
     color: str,
     xlim: tuple[float, float],
     ylim: tuple[float, float],
-    n_levels: int = 6,
+    n_levels: int = 4,
     alpha: float = 0.95,
 ) -> None:
     xy = np.vstack([x, y])
@@ -132,16 +132,17 @@ def _kde_2d_contour(
     if xy.shape[1] < 10:
         return
     kde = gaussian_kde(xy, bw_method="silverman")
-    pad_x = 0.10 * max(xlim[1] - xlim[0], 1e-6)
-    pad_y = 0.10 * max(ylim[1] - ylim[0], 1e-6)
-    gx = np.linspace(xlim[0] - pad_x, xlim[1] + pad_x, 100)
-    gy = np.linspace(ylim[0] - pad_y, ylim[1] + pad_y, 100)
+    pad_x = 0.06 * max(xlim[1] - xlim[0], 1e-6)
+    pad_y = 0.06 * max(ylim[1] - ylim[0], 1e-6)
+    gx = np.linspace(xlim[0] - pad_x, xlim[1] + pad_x, 120)
+    gy = np.linspace(ylim[0] - pad_y, ylim[1] + pad_y, 120)
     gx_grid, gy_grid = np.meshgrid(gx, gy)
     positions = np.vstack([gx_grid.ravel(), gy_grid.ravel()])
     z = kde(positions).reshape(gx_grid.shape)
-    levels = np.linspace(z.max() * 0.12, z.max(), n_levels)
-    ax.contour(gx_grid, gy_grid, z, levels=levels, colors=[color], linewidths=FIG4_CURVE_LW, alpha=alpha)
-    ax.contourf(gx_grid, gy_grid, z, levels=levels, colors=[color], alpha=0.12)
+    # Paper-like filled ridge + a few outline contours (not sparse scatter).
+    levels = np.linspace(z.max() * 0.18, z.max(), n_levels)
+    ax.contourf(gx_grid, gy_grid, z, levels=levels, colors=[color], alpha=0.28)
+    ax.contour(gx_grid, gy_grid, z, levels=levels[1:], colors=[color], linewidths=1.15, alpha=alpha)
 
 
 def _style_posterior_axes(ax: plt.Axes, *, y_ticks: bool = True) -> None:
@@ -261,19 +262,19 @@ def _draw_marginal_panel(
     vals = samples[:, dim]
     grid = np.linspace(xlim[0], xlim[1], 220)
     density = _kde_1d(vals, grid)
-    ax.fill_between(grid, density, color=color, alpha=0.22, linewidth=0)
+    ax.fill_between(grid, density, color=color, alpha=0.35, linewidth=0)
     ax.plot(grid, density, color=color, linewidth=FIG4_CURVE_LW)
     ax.axvline(float(theta_true[dim]), color=THETA_STAR_COLOR, linewidth=FIG4_CURVE_LW, zorder=5)
     ax.set_xlim(xlim)
     _apply_fixed_xticks(ax, x_ticks, show_labels=show_x_ticklabels)
-    if show_xlabel and show_x_ticklabels:
+    if show_xlabel:
         ax.set_xlabel(PARAM_LABELS[dim], fontsize=FIG3_AXIS_LABEL_FONTSIZE)
     else:
         ax.set_xlabel("")
     if show_ylabel:
         ax.set_ylabel("Density", fontsize=FIG3_AXIS_LABEL_FONTSIZE)
     ax.set_yticks([])
-    ax.spines["left"].set_visible(False)
+    ax.spines["left"].set_visible(show_ylabel)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.grid(axis="x", alpha=FIG4_GRID_ALPHA)
@@ -297,20 +298,21 @@ def _draw_joint_panel(
     ax.scatter(
         samples[:, 1],
         samples[:, 0],
-        s=4,
+        s=2.5,
         c=color,
-        alpha=0.08,
+        alpha=0.035,
         rasterized=True,
         linewidths=0,
+        zorder=2,
     )
     ax.scatter(
         [float(theta_true[1])],
         [float(theta_true[0])],
         c=THETA_STAR_COLOR,
-        s=70,
+        s=78,
         marker="*",
         edgecolors="black",
-        linewidths=0.5,
+        linewidths=0.55,
         zorder=6,
     )
     ax.set_xlim(xlim)
@@ -379,7 +381,8 @@ def _draw_triangle_block(
     tarp_pooled: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int] | None = None,
     show_gamma_x_ticklabels: bool = False,
 ) -> None:
-    """Fill a 2×2 block: Λ marginal, joint, TARP (bottom-left), Γ marginal."""
+    """Fill a 2×2 corner: (Λ density | joint); (TARP | Γ density)."""
+    # Top-left: Density vs Λ (named axes).
     _draw_marginal_panel(
         axes[0, 0],
         samples,
@@ -389,7 +392,8 @@ def _draw_triangle_block(
         xlim=limits["lam_xlim"],
         x_ticks=lam_ticks,
         show_ylabel=True,
-        show_x_ticklabels=False,
+        show_xlabel=True,
+        show_x_ticklabels=True,
     )
     _draw_joint_panel(
         axes[0, 1],
@@ -415,6 +419,7 @@ def _draw_triangle_block(
             method_label=method_label,
             show_legend=True,
         )
+    # Bottom-right: Density vs Γ.
     _draw_marginal_panel(
         axes[1, 1],
         samples,
@@ -424,8 +429,8 @@ def _draw_triangle_block(
         xlim=limits["gam_xlim"],
         x_ticks=gam_ticks,
         show_ylabel=False,
-        show_xlabel=show_gamma_x_ticklabels,
-        show_x_ticklabels=show_gamma_x_ticklabels,
+        show_xlabel=True,
+        show_x_ticklabels=True if show_gamma_x_ticklabels else True,
     )
 
 
@@ -442,20 +447,23 @@ def _draw_sbc_ecdf_block(
         ranks = sbc_df[(sbc_df["method"] == method) & (sbc_df["parameter_index"] == param_index)][
             "rank_normalized"
         ].to_numpy(dtype=float)
-        n = ranks.size
+        n = int(ranks.size)
         x_ecdf, y_ecdf = _ecdf(ranks)
+        # Paper Fig 5B: DKW band for n_obs (= number of SBC ranks per parameter).
         band = _dkw_band(n)
-        ax.plot(xx, xx, color=IDEAL_LINE_COLOR, linestyle="--", linewidth=FIG4_CURVE_LW)
         ax.fill_between(
             xx,
             np.clip(xx - band, 0, 1),
             np.clip(xx + band, 0, 1),
             color=DKW_BAND_COLOR,
-            alpha=0.45,
+            alpha=0.55,
             linewidth=0,
+            zorder=1,
         )
-        ax.plot(x_ecdf, y_ecdf, color=color, linewidth=FIG4_CURVE_LW, drawstyle="steps-post")
+        ax.plot(xx, xx, color=IDEAL_LINE_COLOR, linestyle="--", linewidth=FIG4_CURVE_LW, zorder=2)
+        ax.plot(x_ecdf, y_ecdf, color=color, linewidth=FIG4_CURVE_LW, drawstyle="steps-post", zorder=3)
         _apply_unit_square_ticks(ax, show_x=show_xlabel and param_index == 1, show_y=True)
+        ax.set_ylabel("ECDF", fontsize=FIG3_AXIS_LABEL_FONTSIZE)
         ax.grid(alpha=FIG4_GRID_ALPHA)
         if show_xlabel and param_index == 1:
             ax.set_xlabel("SBC rank (normalized)", fontsize=FIG3_AXIS_LABEL_FONTSIZE)
@@ -548,8 +556,8 @@ def plot_posterior_triangle_stacked(
         figure=fig,
         width_ratios=[1.04, 0.90],
         height_ratios=[1] * n_blocks,
-        wspace=0.22,
-        hspace=0.22,
+        wspace=0.28,
+        hspace=0.28,
     )
 
     n_blocks = len(method_samples)
@@ -559,7 +567,7 @@ def plot_posterior_triangle_stacked(
 
     for block_idx, (method, method_label, color, _stem, samples) in enumerate(method_samples):
         is_last = block_idx == n_blocks - 1
-        tri_gs = outer[block_idx, 0].subgridspec(2, 2, wspace=0.14, hspace=0.14)
+        tri_gs = outer[block_idx, 0].subgridspec(2, 2, wspace=0.18, hspace=0.18)
         tri_axes = np.array([[fig.add_subplot(tri_gs[i, j]) for j in range(2)] for i in range(2)])
         _draw_triangle_block(
             tri_axes,
@@ -571,10 +579,10 @@ def plot_posterior_triangle_stacked(
             lam_ticks=lam_ticks,
             gam_ticks=gam_ticks,
             tarp_pooled=tarp_by_method[method],
-            show_gamma_x_ticklabels=is_last,
+            show_gamma_x_ticklabels=True,
         )
 
-        sbc_gs = outer[block_idx, 1].subgridspec(2, 1, hspace=0.14)
+        sbc_gs = outer[block_idx, 1].subgridspec(2, 1, hspace=0.22)
         sbc_axes = [fig.add_subplot(sbc_gs[i, 0]) for i in range(2)]
         _draw_sbc_ecdf_block(
             sbc_axes,

@@ -1,10 +1,6 @@
 # prism-mf-sbi
 
-Companion code and processed data for the manuscript:
-
 **Low-fidelity simulator selection for multi-fidelity inference of epithelial vertex models**
-
-Mohammad Amini, Jack L. Jennings, Wei W. Xing, Alexander G. Fletcher
 
 The repository implements **PRISM** (Paired Ranking Index for Simulator Matching) to rank candidate low-fidelity (LF) Chaste vertex simulators before neural training, together with high-fidelity (HF) baselines and **multi-fidelity simulation-based inference (MF-SBI)**. Processed tables and posteriors under `data/` match the Zenodo companion deposit so **Figs 1–8** can be regenerated without rerunning large-scale jobs.
 
@@ -18,7 +14,7 @@ The repository implements **PRISM** (Paired Ranking Index for Simulator Matching
 ## Requirements
 
 - Python **3.11+**
-- Dependencies are declared in `pyproject.toml` (PyTorch, [sbi](https://github.com/mackelab/sbi), NumPy, pandas, SciPy, Matplotlib, PyYAML)
+- Dependencies are declared in `pyproject.toml` (PyTorch, [sbi](https://github.com/mackelab/sbi) `>=0.22,<0.24`, NumPy, pandas, SciPy, Matplotlib, PyYAML)
 - **Optional:** a local [Chaste](https://chaste.github.io/) build only if you want new forward simulations or full inference smoke tests (not needed to reproduce figures)
 
 ## Reproduce figures
@@ -93,7 +89,7 @@ Files under `data/` are **processed derivatives** (summary statistics, metrics, 
 python scripts/verify_pipeline.py
 ```
 
-Runs import checks, short Chaste forward simulations (when executables are configured), smoke tests for all four inference methods, and confirms Figs 1–8 plus export formats.
+Runs import checks, optional Chaste forward simulations (when executables are configured), method smoke tests, and Figs 1–8.
 
 ## Citation and license
 

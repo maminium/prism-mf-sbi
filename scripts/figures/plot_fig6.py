@@ -17,8 +17,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 from matplotlib.patches import Patch
 
+from prism_vertex.benchmark.prism_score import (
+    PAPER_PUPAL_LF_IDS,
+    attach_prism_eq8,
+    apply_paper_pupal_regimes,
+)
 from scripts.figures._lib.color_palette import HF_COLORS, METHOD_COLORS, REGION_COLORS
 from scripts.figures._lib.fig3_style import (
     MANUSCRIPT_REGION_LINE_COLOR,
@@ -27,17 +33,13 @@ from scripts.figures._lib.fig3_style import (
     plot_manuscript_regime_scatter,
     style_axes_like_fig4,
 )
-from scripts.figures._lib.output_formats import (
-    manuscript_fig_stem,
-    save_matplotlib_manuscript_png,
-    save_manuscript_submission_formats,
-)
+from scripts.figures._lib.output_formats import manuscript_fig_stem
 from scripts.figures._lib.panels_fig2 import (
-    DPI,
     FIG_PAD_IN,
+    MAX_X_TICKS,
     _add_axes_inches,
     _fig_height_in,
-    apply_rcparams,
+    _save_figure,
 )
 from scripts.figures._lib.panels_fig3 import (
     FIG4_ABC_HEIGHT_SCALE,
@@ -62,20 +64,21 @@ HF_LABELS = {
     "hf_npe": "HF-NPE",
     "hf_smc_abc": "HF-SMC-ABC",
 }
+# Plain labels match Paper Fig 6 / research SHORT14 (not LaTeX subscripts).
 SHORT = {
-    "lf_T05": r"$T_{50\%}$",
-    "lf_T025": r"$T_{25\%}$",
-    "lf_T0125": r"$T_{12\%}$",
-    "lf_DT2": r"$\Delta T_{2}$",
-    "lf_DT5": r"$\Delta T_{5}$",
-    "lf_DT10": r"$\Delta T_{10}$",
-    "lf_MESH4": r"$M_4$",
-    "lf_MESH8": r"$M_8$",
+    "lf_T0125": "T12%",
+    "lf_T025": "T25%",
+    "lf_T05": "T50%",
+    "lf_DT2": r"$\Delta t$2",
+    "lf_DT5": r"$\Delta t$5",
+    "lf_DT10": r"$\Delta t$10",
+    "lf_MESH8": "M8",
+    "lf_MESH4": "M4",
     "lf_HONEY": "Honey",
-    "lf_VORO_RELAX5": r"Voro$+5$",
-    "lf_R1": r"$K_1$",
-    "lf_R2": r"$K_2$",
-    "lf_R5": r"$K_5$",
+    "lf_VORO_RELAX5": "Voro+5",
+    "lf_R1": "K1",
+    "lf_R2": "K2",
+    "lf_R5": "K5",
 }
 TOP_TITLES = {
     "a": r"$\mathbf{(A)}$ Scoreboard regimes",
@@ -86,39 +89,117 @@ METRIC_SPECS = (
     ("crps", r"$\mathbf{(D)}$ CRPS"),
     ("mean_std", r"$\mathbf{(E)}$ Mean posterior STD"),
 )
-NUM_FORMULA = r"$R^2\,\rho_{\min}/(1+\mathrm{MMD}_{\mathrm{norm}})$"
+NUM_FORMULA = (
+    r"$\tilde{n}_j=\sigma_j\dfrac{|R^2_A|\,|\rho_{\min}|}{1+\mathrm{MMD}_{\mathrm{norm}}}$"
+)
+FIG6_DPI = 300
+# Point-label offsets (dx, dy) in points — reduce collisions like Fig 6.
+PANEL_A_LABEL_XYTEXT: dict[str, tuple[float, float]] = {
+    "lf_VORO_RELAX5": (7, -10),
+    "lf_R1": (7, 9),
+    "lf_R2": (7, -6),
+    "lf_R5": (-12, 8),
+    "lf_T05": (0, 10),
+    "lf_T025": (6, -9),
+    "lf_MESH8": (6, 9),
+    "lf_MESH4": (6, -8),
+    "lf_DT2": (7, -3),
+    "lf_DT5": (7, 6),
+    "lf_HONEY": (-14, 6),
+}
+PANEL_B_LABEL_XYTEXT: dict[str, tuple[float, float]] = {
+    "lf_VORO_RELAX5": (8, 7),
+    "lf_R1": (8, -10),
+    "lf_R2": (-16, -12),
+    "lf_R5": (8, 4),
+    "lf_HONEY": (7, 10),
+    "lf_MESH8": (7, -12),
+    "lf_MESH4": (-14, 6),
+    "lf_T05": (-6, 10),
+    "lf_T025": (7, -10),
+    "lf_T0125": (7, 6),
+    "lf_DT2": (9, 3),
+    "lf_DT5": (-14, -8),
+    "lf_DT10": (8, -6),
+}
+
+
+def _apply_paper_rcparams() -> None:
+    """Match manuscript Fig 6 fonts (Liberation Sans + DejaVu mathtext)."""
+    from matplotlib import font_manager as fm
+
+    for ttf in (
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf"),
+    ):
+        if ttf.is_file():
+            fm.fontManager.addfont(str(ttf))
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Liberation Sans", "Arial", "Helvetica", "DejaVu Sans"],
+            "font.size": 10,
+            "axes.labelsize": 10,
+            "axes.titlesize": 11,
+            "xtick.labelsize": 9,
+            "ytick.labelsize": 9,
+            "legend.fontsize": 9,
+            "mathtext.fontset": "dejavusans",
+            "figure.facecolor": "white",
+            "axes.facecolor": "white",
+            "axes.unicode_minus": False,
+            "pdf.fonttype": 42,
+            "ps.fonttype": 42,
+            "savefig.dpi": FIG6_DPI,
+        }
+    )
 
 
 def _load_features() -> pd.DataFrame:
     df = pd.read_csv(FEATURES)
-    if "regime" in df.columns:
-        df["regime"] = df["regime"].astype(str)
-    if "log10_den" not in df.columns and "cost_ratio" in df.columns:
-        df = df.copy()
-        df["log10_den"] = np.log10(np.clip(df["cost_ratio"].to_numpy(float), 1e-12, None))
-    if "S3_num" not in df.columns and "PRISM" in df.columns and "cost_ratio" in df.columns:
-        # Recover numerator ≈ PRISM * c_j when only score is shipped
-        df = df.copy()
-        df["S3_num"] = df["PRISM"].to_numpy(float) * df["cost_ratio"].to_numpy(float)
+    df = df[df["lf_id"].isin(PAPER_PUPAL_LF_IDS)].copy()
+    df = attach_prism_eq8(df)
+    df = apply_paper_pupal_regimes(df)
+    df["log10_den"] = np.log10(np.clip(df["cost_ratio"].to_numpy(float), 1e-12, None))
     return df
 
 
 def _load_metrics() -> pd.DataFrame:
     df = pd.read_csv(METRICS)
-    if "nltp" not in df.columns and "nltp_kde" in df.columns:
-        df = df.copy()
-        df["nltp"] = df["nltp_kde"]
-    return df
+    nltp_col = "nltp_exact_at_theta_hat" if "nltp_exact_at_theta_hat" in df.columns else "nltp"
+    if nltp_col not in df.columns and "nltp_kde" in df.columns:
+        nltp_col = "nltp_kde"
+    out = df.copy()
+    out["nltp"] = out[nltp_col]
+    keep = out["lf_id"].isna() | out["lf_id"].isin(PAPER_PUPAL_LF_IDS)
+    return out.loc[keep].copy()
 
 
 def _best_nltp_by_lf(metrics: pd.DataFrame) -> pd.DataFrame:
+    """Per LF: mean±SD of each seed's best (min) NLTP over LF budgets (K=10 paper runs)."""
     mf = metrics[metrics["method"] == "mf_sbi"].copy()
-    g = (
-        mf.groupby(["lf_id", "budget_lf", "budget_hf"], as_index=False)["nltp"]
-        .agg(nltp_mean="mean", nltp_std="std")
-    )
-    idx = g.groupby("lf_id")["nltp_mean"].idxmin()
-    return g.loc[idx].reset_index(drop=True)
+    rows: list[dict] = []
+    for lf_id, g in mf.groupby("lf_id"):
+        per_seed: list[float] = []
+        for _, sg in g.groupby("seed"):
+            y = sg["nltp"].to_numpy(dtype=float)
+            y = y[np.isfinite(y)]
+            if y.size:
+                per_seed.append(float(np.min(y)))
+        if not per_seed:
+            continue
+        arr = np.asarray(per_seed, dtype=float)
+        rows.append(
+            {
+                "lf_id": str(lf_id),
+                "nltp_mean": float(arr.mean()),
+                "nltp_std": float(arr.std(ddof=1)) if arr.size > 1 else 0.0,
+                "n_seeds": int(arr.size),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def _panel_a(ax: plt.Axes, feat: pd.DataFrame) -> None:
@@ -143,22 +224,25 @@ def _panel_a(ax: plt.Axes, feat: pd.DataFrame) -> None:
             marker=lf_manuscript_marker(lf),
             zorder=4,
         )
+        dx, dy = PANEL_A_LABEL_XYTEXT.get(lf, (5, 3))
         ax.annotate(
             SHORT.get(lf, lf),
             xy=(float(row["log10_den"]), float(row["S3_num"])),
-            xytext=(5, 3),
+            xytext=(dx, dy),
             textcoords="offset points",
             fontsize=7,
             fontweight="bold",
             color="0.22",
             zorder=8,
-            clip_on=True,
+            clip_on=False,
         )
     ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(y_lo, y_hi)
-    ax.set_xlabel(r"$\log_{10} c_j$", fontsize=8)
-    ax.set_ylabel(NUM_FORMULA, fontsize=8)
+    ax.set_xlabel(r"$\log_{10} c_j$", fontsize=8, labelpad=5)
+    ax.set_ylabel(NUM_FORMULA, fontsize=8, labelpad=12)
     style_axes_like_fig4(ax)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
 
 
 def _panel_b(ax: plt.Axes, feat: pd.DataFrame, metrics: pd.DataFrame) -> None:
@@ -176,50 +260,72 @@ def _panel_b(ax: plt.Axes, feat: pd.DataFrame, metrics: pd.DataFrame) -> None:
             x,
             y,
             yerr=yerr,
-            fmt=lf_manuscript_marker(lf),
-            color=color,
+            fmt="none",
             ecolor=color,
             elinewidth=1.0,
-            capsize=2,
-            markersize=7,
-            markeredgecolor="white",
-            markeredgewidth=1.0,
+            capsize=2.2,
             zorder=3,
         )
+        plot_manuscript_regime_scatter(
+            ax,
+            [x],
+            [y],
+            color=color,
+            marker=lf_manuscript_marker(lf),
+            zorder=4,
+        )
+        dx, dy = PANEL_B_LABEL_XYTEXT.get(lf, (5, 3))
         ax.annotate(
             SHORT.get(lf, lf),
             xy=(x, y),
-            xytext=(5, 3),
+            xytext=(dx, dy),
             textcoords="offset points",
             fontsize=7,
             fontweight="bold",
-            color="0.22",
+            color="0.20",
             zorder=8,
-            clip_on=True,
+            clip_on=False,
         )
-    ax.set_xlabel("PRISM score", fontsize=8)
-    ax.set_ylabel(r"Best NLTP over LF budgets (mean$\pm$SD)", fontsize=8)
+    xs = merged[score_col].to_numpy(float)
+    ys = merged["nltp_mean"].to_numpy(float)
+    ystd = merged["nltp_std"].to_numpy(float)
+    x_pad = 0.08 * max(float(np.nanmax(xs) - np.nanmin(xs)), 1.0)
+    ax.set_xlim(float(np.nanmin(xs) - x_pad), float(np.nanmax(xs) + x_pad))
+    # Fig 6B y-axis is 0 … −6 (integer ticks); keep top at 0.
+    y_lo = float(np.nanmin(ys - np.nan_to_num(ystd, nan=0.0)) - 0.4)
+    y_pad = 0.08 * max(0.0 - y_lo, 1.0)
+    ax.set_ylim(y_lo - y_pad, 0.0)
+    # Paper label is "PRISM" (not "PRISM score").
+    ax.set_xlabel("PRISM", fontsize=8, labelpad=5)
+    ax.set_ylabel(r"Best NLTP over LF budgets (mean$\pm$SD)", fontsize=8, labelpad=10)
     style_axes_like_fig4(ax)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+
+# Fig 6 bar order: HF baselines, then T / ΔT / mesh+init / K groups.
+FIG6_BAR_LF_ORDER: tuple[str, ...] = (
+    "lf_T0125",
+    "lf_T025",
+    "lf_T05",
+    "lf_DT2",
+    "lf_DT5",
+    "lf_DT10",
+    "lf_MESH8",
+    "lf_MESH4",
+    "lf_HONEY",
+    "lf_VORO_RELAX5",
+    "lf_R1",
+    "lf_R2",
+    "lf_R5",
+)
+# Absolute x separators after HF / T / ΔT / mesh / init groups (research fig3_abcdefgh).
+FIG6_BAR_GROUP_BREAKS: tuple[float, ...] = (2.5, 5.5, 8.5, 10.5, 12.5)
 
 
 def _max_budget_rows(metrics: pd.DataFrame, feat: pd.DataFrame, col: str) -> list[dict]:
     regime_of = feat.set_index("lf_id")["regime"].astype(str).to_dict() if "regime" in feat.columns else {}
     rows: list[dict] = []
-    mf = metrics[metrics["method"] == "mf_sbi"]
-    for lf_id, g in mf.groupby("lf_id"):
-        g2 = g[g["budget_hf"] == 500] if "budget_hf" in g.columns else g
-        if g2.empty:
-            continue
-        bmax = g2["budget_lf"].max()
-        sub = g2[g2["budget_lf"] == bmax]
-        rows.append(
-            {
-                "id": str(lf_id),
-                "mean": float(sub[col].mean()),
-                "std": float(sub[col].std(ddof=0)),
-                "color": REGION_COLORS.get(regime_of.get(str(lf_id), ""), "#777777"),
-            }
-        )
     for method in HF_SERIES:
         sub = metrics[metrics["method"] == method]
         if "budget_hf" in sub.columns:
@@ -234,6 +340,24 @@ def _max_budget_rows(metrics: pd.DataFrame, feat: pd.DataFrame, col: str) -> lis
                 "color": METHOD_COLORS.get(method, HF_COLORS.get(method, "#888888")),
             }
         )
+    mf = metrics[metrics["method"] == "mf_sbi"]
+    for lf_id in FIG6_BAR_LF_ORDER:
+        if lf_id not in regime_of:
+            continue
+        g = mf[mf["lf_id"] == lf_id]
+        g2 = g[g["budget_hf"] == 500] if "budget_hf" in g.columns else g
+        if g2.empty:
+            continue
+        bmax = g2["budget_lf"].max()
+        sub = g2[g2["budget_lf"] == bmax]
+        rows.append(
+            {
+                "id": str(lf_id),
+                "mean": float(sub[col].mean()),
+                "std": float(sub[col].std(ddof=0)),
+                "color": REGION_COLORS.get(regime_of.get(str(lf_id), ""), "#777777"),
+            }
+        )
     return rows
 
 
@@ -242,17 +366,29 @@ def _draw_metric_bars(ax: plt.Axes, metrics: pd.DataFrame, feat: pd.DataFrame, c
     if not rows:
         ax.text(0.5, 0.5, "no data", ha="center", va="center", transform=ax.transAxes)
         return
-    x = np.arange(len(rows))
+    x = np.arange(len(rows), dtype=float)
+    vals = np.array([r["mean"] for r in rows], dtype=float)
+    errs = np.array([r["std"] for r in rows], dtype=float)
     ax.bar(
         x,
-        [r["mean"] for r in rows],
-        yerr=[r["std"] for r in rows],
+        vals,
+        yerr=np.nan_to_num(errs, nan=0.0),
         color=[r["color"] for r in rows],
         edgecolor="0.25",
         linewidth=0.6,
         width=0.72,
-        capsize=2,
+        align="center",
+        zorder=2,
+        error_kw=dict(elinewidth=0.9, capsize=2.0, ecolor="0.25"),
     )
+    for sep in FIG6_BAR_GROUP_BREAKS:
+        if 0 < sep < len(rows) - 0.5:
+            ax.axvline(sep, color="0.78", linestyle=":", linewidth=0.8, zorder=0)
+    finite = vals[np.isfinite(vals)]
+    if finite.size:
+        ymax = float(np.nanmax(finite + np.nan_to_num(errs, nan=0.0)))
+        ax.set_ylim(0.0, max(ymax * 1.18, 1e-6))
+    ax.set_xlim(-0.6, len(rows) - 0.6)
     labels = []
     for r in rows:
         i = r["id"]
@@ -261,8 +397,16 @@ def _draw_metric_bars(ax: plt.Axes, metrics: pd.DataFrame, feat: pd.DataFrame, c
         else:
             labels.append(SHORT.get(i, i))
     ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=55, ha="right", fontsize=7)
-    style_axes_like_fig4(ax)
+    ax.set_xticklabels(labels, rotation=65, ha="right", rotation_mode="anchor", fontsize=5.5)
+    ax.set_xlabel("")
+    style_axes_like_fig4(ax, show_x_ticks=True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.tick_params(axis="x", length=2, width=0.6, pad=2, labelsize=5.5)
+    ax.tick_params(axis="y", labelsize=9, length=3, width=0.6, pad=2)
+    ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins=MAX_X_TICKS, prune=None))
+    ax.yaxis.grid(True, alpha=0.22, linewidth=0.55, color="0.82", zorder=1)
+    ax.set_axisbelow(True)
 
 
 def _draw_legends(fig: plt.Figure, *, fig_h: float, region_y: float) -> None:
@@ -273,14 +417,14 @@ def _draw_legends(fig: plt.Figure, *, fig_h: float, region_y: float) -> None:
         handles=handles,
         loc="center",
         ncol=3,
-        fontsize=8,
+        fontsize=9,
         frameon=False,
         bbox_to_anchor=(0.5, region_y / fig_h),
     )
 
 
-def plot_fig6(*, dpi: int = DPI) -> tuple[Path, Path]:
-    apply_rcparams()
+def plot_fig6(*, dpi: int = FIG6_DPI) -> tuple[Path, Path]:
+    _apply_paper_rcparams()
     feat = _load_features()
     metrics = _load_metrics()
 
@@ -293,11 +437,14 @@ def plot_fig6(*, dpi: int = DPI) -> tuple[Path, Path]:
     bot_content_w = n_bot * panel_w_de + max(0, n_bot - 1) * FIG4_BOTTOM_ROW_GAP_IN
     top_content_w = 2 * panel_w_abc + FIG4_TOP_ROW_GAP_IN
     content_w = max(bot_content_w, top_content_w)
-    bot_x0 = FIG_PAD_IN + 0.5 * (content_w - bot_content_w)
-    top_x0 = FIG_PAD_IN + 0.5 * (content_w - top_content_w)
+    # Extra left room so panel-A/B math y-labels do not collide with tick numbers.
+    left_pad_in = 0.42
+    right_pad_in = FIG_PAD_IN
+    bot_x0 = left_pad_in + 0.5 * (content_w - bot_content_w)
+    top_x0 = left_pad_in + 0.5 * (content_w - top_content_w)
 
-    fig_w = content_w + 2 * FIG_PAD_IN
-    bar_xlabel_pad_in = 0.78
+    fig_w = content_w + left_pad_in + right_pad_in
+    bar_xlabel_pad_in = 0.95
     bot_y0 = FIG_PAD_IN + bar_xlabel_pad_in
     region_legend_y0 = bot_y0 + panel_h_de + FIG4_LEGEND_PAD_IN
     top_y0 = region_legend_y0 + FIG4_LEGEND_REGION_H_IN + FIG4_LEGEND_PAD_IN
@@ -345,17 +492,12 @@ def plot_fig6(*, dpi: int = DPI) -> tuple[Path, Path]:
     _draw_legends(fig, fig_h=fig_h, region_y=region_legend_y0 + 0.5 * FIG4_LEGEND_REGION_H_IN)
 
     stem = manuscript_fig_stem(PROJECT_ROOT / "data" / "proliferating_vertex", 6)
-    png = stem.with_suffix(".png")
-    save_matplotlib_manuscript_png(fig, png, dpi=dpi, save_kwargs=dict(bbox_inches="tight", pad_inches=0.02))
-    fig.savefig(stem.with_suffix(".pdf"), bbox_inches="tight", facecolor="white", pad_inches=0.02)
-    save_manuscript_submission_formats(fig, stem, dpi=dpi)
-    plt.close(fig)
-    return png, stem.with_suffix(".pdf")
+    return _save_figure(fig, stem, dpi=dpi)
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--dpi", type=int, default=DPI)
+    ap.add_argument("--dpi", type=int, default=FIG6_DPI)
     args = ap.parse_args(argv)
     png, pdf = plot_fig6(dpi=args.dpi)
     print(f"Wrote {png}")

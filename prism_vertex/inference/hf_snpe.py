@@ -96,6 +96,8 @@ def run_hf_snpe(
     posterior_mix_alpha = float(cfg.get("posterior_mix_alpha", 0.1))
     min_train_samples = max(2, int(cfg.get("min_train_samples", 2)))
     diagnostics_method_name = str(cfg.get("diagnostics_method_name", "hf_snpe"))
+    loss_mode = str(cfg.get("loss_mode", cfg.get("snpe_loss", "ml"))).lower().strip()
+    use_apt_loss = loss_mode in {"snpe_c", "apt", "proposal_corrected", "corrected"}
 
     timer_total = Timer()
     timer_total.start()
@@ -161,12 +163,13 @@ def run_hf_snpe(
         x_t = torch.as_tensor(x_kept, dtype=torch.float32)
         timer = Timer()
         timer.start()
+        force_first_round_loss = False if use_apt_loss else (r > 1)
         de = inference.append_simulations(theta_t, x_t, proposal=training_proposal).train(
             training_batch_size=max(1, min(training_batch_size, int(theta_t.shape[0]))),
             max_num_epochs=max_num_epochs,
             show_train_summary=False,
             validation_fraction=0.1,
-            force_first_round_loss=(r > 1),
+            force_first_round_loss=force_first_round_loss,
         )
         timer.stop()
         train_seconds += float(timer.elapsed_s)
@@ -201,10 +204,13 @@ def run_hf_snpe(
         "use_snpe_proposal": True,
         "truncation": False,
         "baseline_drop_on_fail": bool(
-            getattr(task, "experiment_id", None) == "proliferating_vertex" and baseline_drop_on_fail_enabled()
+            getattr(task, "experiment_id", None)
+            in {"proliferating_vertex", "nonproliferating_vertex"}
+            and baseline_drop_on_fail_enabled()
         ),
         "round_logs": round_logs,
         "n_hf_attempted": n_hf_calls,
+        "loss_mode": "snpe_c" if use_apt_loss else "ml",
     }
     if posterior is not None:
         add_nltp_exact_neural(diagnostics, posterior, theta_true, x_o)

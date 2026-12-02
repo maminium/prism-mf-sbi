@@ -12,19 +12,21 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from prism_vertex.benchmark.comparison_paths import results_dir
 from scripts.figures._lib.output_formats import manuscript_fig_stem
-from scripts.figures._lib.panels_fig2 import DPI, plot_fig3_abcdefg
+from scripts.figures._lib.panels_fig2 import plot_manuscript_fig2
+
+PAPER_DPI = 300
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--results_root", type=Path, default=PROJECT_ROOT / "data")
     ap.add_argument("--out_stem", type=Path, default=None)
-    ap.add_argument("--dpi", type=int, default=DPI)
+    ap.add_argument("--dpi", type=int, default=PAPER_DPI)
     args = ap.parse_args()
 
     exp_dir = results_dir(args.results_root)
     out_stem = args.out_stem or manuscript_fig_stem(exp_dir, 2)
-    png, pdf = plot_fig3_abcdefg(exp_dir, out_stem, dpi=args.dpi)
+    png, pdf = plot_manuscript_fig2(exp_dir, out_stem, dpi=args.dpi)
     print(f"Wrote {png}")
     print(f"Wrote {pdf}")
 

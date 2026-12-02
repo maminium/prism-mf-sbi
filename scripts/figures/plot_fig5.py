@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""Manuscript Figure 5 — MF-SBI posterior triangles + TARP/SBC."""
 
 from __future__ import annotations
 
@@ -11,8 +12,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from prism_vertex.benchmark.comparison_paths import results_dir
-from scripts.figures._lib.panels_fig2 import DPI
-from scripts.figures._lib.panels_fig6 import plot_manuscript_fig5
+from scripts.figures._lib.panels_fig5 import plot_manuscript_fig5
+
+PAPER_DPI = 300
 
 
 def main() -> None:
@@ -20,7 +22,7 @@ def main() -> None:
     ap.add_argument("--results_root", type=Path, default=PROJECT_ROOT / "data")
     ap.add_argument("--obs_id", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--dpi", type=int, default=DPI)
+    ap.add_argument("--dpi", type=int, default=PAPER_DPI)
     args = ap.parse_args()
 
     exp_dir = results_dir(args.results_root)

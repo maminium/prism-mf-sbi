@@ -23,14 +23,13 @@ HF_T1_THRESHOLD = 0.10
 
 HF_MATCH_SUBSPACE = (0, 2, 3, 5)
 
-# Paper / real-data inference + PRISM scoreboard HF reference.
 INFER_INPUTS = 3
-INFER_OUTPUTS = 6
+INFER_OUTPUTS = 5
 # 8D indices: mean_log_ell, std_log_ell, mean_c2, mean_s2, ell_c2_cov,
 #             mean_log_A, std_log_A, frac_hex
-INFER_OUTPUT_SUBSPACE_6D = (0, 1, 2, 3, 5, 7)  # includes mean_s2
-INFER_OUTPUT_SUBSPACE_5D = (0, 1, 2, 5, 7)  # drop mean_s2
-INFER_OUTPUT_SUBSPACE = INFER_OUTPUT_SUBSPACE_6D
+INFER_OUTPUT_SUBSPACE_6D = (0, 1, 2, 3, 5, 7)
+INFER_OUTPUT_SUBSPACE_5D = (0, 1, 2, 5, 7)
+INFER_OUTPUT_SUBSPACE = INFER_OUTPUT_SUBSPACE_5D
 INFER_METHOD = "snpe"
 INFER_INIT_MODE = "voronoi"
 INFER_VORONOI_RELAX = 0

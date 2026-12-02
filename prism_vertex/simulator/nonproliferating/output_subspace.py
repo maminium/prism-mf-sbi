@@ -14,7 +14,7 @@ from prism_vertex.simulator.nonproliferating.constants import (
 def resolve_output_subspace(outputs: int | None = None) -> tuple[int, ...]:
     """Return 8D index tuple for inference summaries.
 
-    Env ``PRISM_VERTEX_NONPROLIF_OUTPUTS`` = ``5`` or ``6`` (default 6).
+    Env ``PRISM_VERTEX_NONPROLIF_OUTPUTS`` = ``5`` or ``6``.
     """
     if outputs is None:
         raw = os.environ.get("PRISM_VERTEX_NONPROLIF_OUTPUTS", "").strip()

@@ -381,7 +381,7 @@ def plot_posterior_reference_grid(
         axes = axes.reshape(1, -1)
     elif n_cols == 1:
         axes = axes.reshape(-1, 1)
-    fig.subplots_adjust(hspace=0.38, wspace=0.28, top=0.90, bottom=0.08, left=0.08, right=0.98)
+    fig.subplots_adjust(hspace=0.42, wspace=0.32, top=0.88, bottom=0.10, left=0.10, right=0.98)
 
     panel_letters = "abcdefghijkl"
     panel_idx = 0
@@ -416,7 +416,7 @@ def plot_posterior_reference_grid(
             markerfacecolor=OBS_STAR_COLOR,
             markeredgecolor="black",
             markersize=14,
-            label=r"$\theta^{*}$",
+            label=r"$\theta_{\mathrm{true}}$",
         ),
     ]
     fig.legend(

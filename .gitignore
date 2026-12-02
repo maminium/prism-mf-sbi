@@ -8,6 +8,10 @@ __pycache__/
 .DS_Store
 sbi-logs/
 figures/.build/
+figures/_regen_backup/
+figures/_full_*.png
+figures/**/*_spy.*
+**/*.bak*
 **/testoutput/
 **/build/
 

@@ -36,6 +36,7 @@ from scripts.figures._lib.fig4_feasibility_grid import (
 )
 from scripts.figures._lib.lf_selection_atlas import _load_features as _load_scoreboard_features
 from scripts.figures._lib.fig3_nltp_translation import (
+    REGION_BY_LF,
     REGION_COLORS,
     REGION_LABEL_SHORT,
     REGIME_AFFORDABILITY,
@@ -47,6 +48,7 @@ from scripts.figures._lib.fig3_nltp_translation import (
     _panel_score_vs_best_nltp,
     _panel_scoreboard_regions,
     _summarize_best_nltp,
+    _summarize_best_nltp_across_seeds,
 )
 from scripts.figures._lib.color_palette import HF_COLORS
 
@@ -78,21 +80,19 @@ FIG4_LEGEND_COLUMNS: tuple[tuple[str, ...], ...] = (
     FIG4_DT_SERIES_ORDER,
     FIG4_GRID[3],
 )
-FIG4_GROUP_SEPARATORS = (2.5, 5.5, 8.5)
+FIG4_GROUP_SEPARATORS = (2.5, 5.5, 7.5)
 
 FIG4_HF_GRAY_COLORS: dict[str, str] = HF_COLORS
 
 FIG4_METRIC_SPECS: dict[str, tuple[str, str]] = {
     "d": ("nrmse", r"$\mathbf{(D)}$ NRMSE"),
     "e": ("crps", r"$\mathbf{(E)}$ CRPS"),
-    "f": ("tarp_error", r"$\mathbf{(F)}$ TARP coverage error"),
-    "g": ("mean_std", r"$\mathbf{(G)}$ Mean posterior STD"),
-    "h": ("mean_ci_width_95", r"$\mathbf{(H)}$ Mean 95% CI width"),
+    "f": ("mean_std", r"$\mathbf{(F)}$ Mean posterior STD"),
 }
 
 FIG4_ABC_TITLES: dict[str, str] = {
     "a": r"$\mathbf{(A)}$ Scoreboard regimes",
-    "b": r"$\mathbf{(B)}$ NLTP budget regimes",
+    "b": r"$\mathbf{(B)}$ NLTP vs cost",
     "c": r"$\mathbf{(C)}$ Scoreboard predicts best NLTP",
 }
 
@@ -137,24 +137,56 @@ def load_max_budget_metrics(
     *,
     obs_id: int = 0,
     seed: int = 0,
+    seeds: tuple[int, ...] | None = None,
 ) -> dict[str, dict[str, float]]:
+    """Max-budget metrics; when multiple seeds exist, store mean and ``*_std`` (Fig 3 bars)."""
+    seed_list = seeds if seeds is not None else (0, 1, 2, 3, 4)
     metrics_by_id: dict[str, dict[str, float]] = {}
     for series_id in FIG4_SERIES_FLAT:
-        try:
-            run_dir, _budget = _resolve_series_run(exp_dir, series_id, obs_id, seed)
-            samples = _load_posterior_xy(run_dir / "posterior_samples.csv")
-            metrics_by_id[series_id] = _collect_metrics(run_dir, samples)
-        except FileNotFoundError:
+        per_seed: list[dict[str, float]] = []
+        for s in seed_list:
+            try:
+                run_dir, _budget = _resolve_series_run(exp_dir, series_id, obs_id, s)
+                samples = _load_posterior_xy(run_dir / "posterior_samples.csv")
+                per_seed.append(_collect_metrics(run_dir, samples))
+            except FileNotFoundError:
+                continue
+        if not per_seed and seed not in seed_list:
+            try:
+                run_dir, _budget = _resolve_series_run(exp_dir, series_id, obs_id, seed)
+                samples = _load_posterior_xy(run_dir / "posterior_samples.csv")
+                per_seed.append(_collect_metrics(run_dir, samples))
+            except FileNotFoundError:
+                continue
+        if not per_seed:
             continue
+        keys = per_seed[0].keys()
+        out: dict[str, float] = {}
+        for k in keys:
+            vals = np.array([m[k] for m in per_seed], dtype=float)
+            vals = vals[np.isfinite(vals)]
+            if vals.size == 0:
+                out[k] = np.nan
+                out[f"{k}_std"] = np.nan
+            else:
+                out[k] = float(vals.mean())
+                out[f"{k}_std"] = float(vals.std(ddof=1)) if vals.size > 1 else 0.0
+        metrics_by_id[series_id] = out
     if not metrics_by_id:
         raise FileNotFoundError("No max-budget posteriors found for Figure 4 metric panels.")
     return metrics_by_id
 
 
 def _series_color(series_id: str) -> str:
+    """Paper Fig 3 D–F: HF greys + regime colours (ΔT0.02 with K = affordability blue)."""
     if series_id in FIG4_HF_GRAY_COLORS:
         return FIG4_HF_GRAY_COLORS[series_id]
-    return LF_COLORS.get(series_id, "#333333")
+    regime = REGION_BY_LF.get(series_id)
+    if regime in REGION_COLORS:
+        return REGION_COLORS[regime]
+    if series_id in LF_COLORS:
+        return LF_COLORS[series_id]
+    return "#333333"
 
 
 def _format_metric_val(v: float) -> str:
@@ -169,24 +201,39 @@ def _draw_fig4_metric_bars_on_axes(
     metric_key: str,
     *,
     show_bar_values: bool = False,
+    show_x_labels: bool = False,
 ) -> None:
     series = list(FIG4_SERIES_FLAT)
     x = np.arange(len(series), dtype=float)
     vals = np.array([metrics_by_id.get(sid, {}).get(metric_key, np.nan) for sid in series], dtype=float)
+    errs = np.array(
+        [metrics_by_id.get(sid, {}).get(f"{metric_key}_std", np.nan) for sid in series],
+        dtype=float,
+    )
     colors = [_series_color(sid) for sid in series]
 
-    ax.bar(x, vals, color=colors, width=0.72, zorder=2, align="center")
+    # Fig 3 / Fig 6 bar structure: coloured bars + black error whiskers.
+    ax.bar(
+        x,
+        vals,
+        yerr=np.nan_to_num(errs, nan=0.0),
+        color=colors,
+        width=0.72,
+        zorder=2,
+        align="center",
+        error_kw=dict(elinewidth=0.9, capsize=2.0, ecolor="0.25"),
+    )
     for sep in FIG4_GROUP_SEPARATORS:
         ax.axvline(sep, color="0.78", linestyle=":", linewidth=0.8, zorder=0)
 
     finite = vals[np.isfinite(vals)]
-    ymax = float(np.nanmax(finite)) if finite.size else 1.0
+    err_fin = np.nan_to_num(errs, nan=0.0)
+    ymax = float(np.nanmax(finite + err_fin[np.isfinite(vals)])) if finite.size else 1.0
     ax.set_ylim(0.0, ymax * 1.18)
 
     ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins=MAX_X_TICKS, prune=None))
     ax.set_xlim(-0.6, len(series) - 0.4)
     ax.set_xticks(x)
-    ax.set_xticklabels([])
     ax.set_xlabel("")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -194,7 +241,14 @@ def _draw_fig4_metric_bars_on_axes(
     ax.spines["left"].set_color("0.25")
     ax.spines["bottom"].set_linewidth(0.8)
     ax.spines["bottom"].set_color("0.25")
-    ax.tick_params(axis="x", length=0, labelbottom=False)
+    if show_x_labels:
+        labels = [_fig4_series_label(sid) for sid in series]
+        # Fig 3 bars: ~55° rotation, compact font — compact tick labels.
+        ax.set_xticklabels(labels, rotation=55, ha="right", rotation_mode="anchor", fontsize=5.5)
+        ax.tick_params(axis="x", length=2, width=0.6, pad=2, labelsize=5.5, labelbottom=True)
+    else:
+        ax.set_xticklabels([])
+        ax.tick_params(axis="x", length=0, labelbottom=False)
     ax.tick_params(axis="y", labelsize=9, length=3, width=0.6, pad=2)
 
     if show_bar_values:
@@ -330,36 +384,24 @@ def _draw_fig4_composite_legends(
     *,
     fig_h_in: float,
     region_center_y_in: float,
-    series_center_y_in: float,
+    series_center_y_in: float | None = None,
 ) -> None:
+    # Fig 3: regime legend only; series identity is on the bar x tick labels.
     region_y = region_center_y_in / fig_h_in
-    series_y = series_center_y_in / fig_h_in
-    region_leg = fig.legend(
+    fig.legend(
         handles=_fig4_region_legend_handles(),
         loc="center",
         ncol=3,
-        fontsize=7,
+        fontsize=8,
         frameon=False,
         handlelength=1.0,
         handletextpad=0.35,
         columnspacing=1.0,
         bbox_to_anchor=(0.5, region_y),
     )
-    fig.add_artist(region_leg)
-    fig.legend(
-        handles=_fig4_series_legend_handles(),
-        loc="center",
-        ncol=4,
-        fontsize=6.5,
-        frameon=False,
-        handlelength=0.9,
-        handletextpad=0.3,
-        columnspacing=0.85,
-        bbox_to_anchor=(0.5, series_y),
-    )
 
 
-def plot_fig4_abcdefgh(
+def plot_manuscript_fig3(
     exp_dir: Path,
     out_stem: Path,
     *,
@@ -367,31 +409,41 @@ def plot_fig4_abcdefgh(
     seed: int = 0,
     dpi: int = DPI,
 ) -> tuple[Path, Path]:
-    """Figure 4 composite: (a)–(c) top row, (d)–(h) bottom row."""
+    """Manuscript Figure 3: (a)–(c) top row, (d)–(f) bottom row."""
     apply_rcparams()
-    panel_w_de, panel_h_de = fig4_panel_fig_size_in(exp_dir)
-    panel_w_abc = panel_w_de * FIG4_ABC_WIDTH_SCALE
+    # Fixed panel geometry sized to manuscript Fig 3 (~3681×2544 @ 300 dpi).
+    # Do not size from measured bar-label width — that inflates the canvas ~3×.
+    # ABC width scale 1.33 (not 1.66) so three top panels fit the manuscript width.
+    panel_h_de = _fig_height_in()
+    # Paper Fig 3: bottom D/E/F same panel width as top A/B/C.
+    panel_w_de = 2.85 * FIG4_WIDTH_SCALE
+    panel_w_abc = panel_w_de
     panel_h_abc = panel_h_de * FIG4_ABC_HEIGHT_SCALE
 
-    bot_content_w = 5 * panel_w_de + 4 * FIG4_BOTTOM_ROW_GAP_IN
+    bot_content_w = 3 * panel_w_de + 2 * FIG4_BOTTOM_ROW_GAP_IN
     top_content_w = 3 * panel_w_abc + 2 * FIG4_TOP_ROW_GAP_IN
     content_w = max(bot_content_w, top_content_w)
-    bot_x0 = FIG_PAD_IN + 0.5 * (content_w - bot_content_w)
-    top_x0 = FIG_PAD_IN + 0.5 * (content_w - top_content_w)
+    # Extra left room for panel-A math y-label / panel-C "mean best NLTP…" (Fig 3).
+    left_pad_in = 0.48
+    right_pad_in = FIG_PAD_IN
+    bot_x0 = left_pad_in + 0.5 * (content_w - bot_content_w)
+    top_x0 = left_pad_in + 0.5 * (content_w - top_content_w)
 
-    fig_w = content_w + 2 * FIG_PAD_IN
-    bot_y0 = FIG_PAD_IN
-    series_legend_y0 = bot_y0 + panel_h_de + FIG4_LEGEND_PAD_IN
-    region_legend_y0 = series_legend_y0 + FIG4_LEGEND_SERIES_H_IN + FIG4_LEGEND_PAD_IN
+    fig_w = content_w + left_pad_in + right_pad_in
+    # Room under bars for rotated x tick labels (Fig 3).
+    bar_xlabel_pad_in = 0.88
+    bot_y0 = FIG_PAD_IN + bar_xlabel_pad_in
+    region_legend_y0 = bot_y0 + panel_h_de + FIG4_LEGEND_PAD_IN
     top_y0 = region_legend_y0 + FIG4_LEGEND_REGION_H_IN + FIG4_LEGEND_PAD_IN
     fig_h = top_y0 + panel_h_abc + FIG_PAD_IN
 
-    series_legend_center = series_legend_y0 + 0.5 * FIG4_LEGEND_SERIES_H_IN
     region_legend_center = region_legend_y0 + 0.5 * FIG4_LEGEND_REGION_H_IN
 
     feat = _load_scoreboard_features(exp_dir)
     nltp_df = _load_nltp_curves(exp_dir)
-    summary = _summarize_best_nltp(feat, nltp_df)
+    summary = _summarize_best_nltp_across_seeds(feat, exp_dir)
+    if summary is None:
+        summary = _summarize_best_nltp(feat, nltp_df)
     metrics_by_id = load_max_budget_metrics(exp_dir, obs_id=obs_id, seed=seed)
 
     grid_y0_abc, grid_h_abc = _fig4_axes_geometry(panel_h_abc)
@@ -420,11 +472,13 @@ def plot_fig4_abcdefgh(
             color="0.12",
         )
 
-    for i, panel in enumerate("defgh"):
+    for i, panel in enumerate("def"):
         slot_x = bot_x0 + i * (panel_w_de + FIG4_BOTTOM_ROW_GAP_IN)
         metric_key, title = FIG4_METRIC_SPECS[panel]
         ax = _add_axes_inches(fig, slot_x + FIG_PAD_IN, bot_y0 + grid_y0_de, ax_w_de, grid_h_de)
-        _draw_fig4_metric_bars_on_axes(ax, metrics_by_id, metric_key, show_bar_values=False)
+        _draw_fig4_metric_bars_on_axes(
+            ax, metrics_by_id, metric_key, show_bar_values=False, show_x_labels=True
+        )
         fig.text(
             (slot_x + 0.5 * panel_w_de) / fig_w,
             _fig4_row_title_y_frac(bot_y0, panel_h_de, fig_h),
@@ -439,7 +493,6 @@ def plot_fig4_abcdefgh(
         fig,
         fig_h_in=fig_h,
         region_center_y_in=region_legend_center,
-        series_center_y_in=series_legend_center,
     )
 
     return _save_figure(fig, out_stem, dpi=dpi)

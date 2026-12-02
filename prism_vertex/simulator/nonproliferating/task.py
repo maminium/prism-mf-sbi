@@ -98,8 +98,10 @@ class NonproliferatingVertexTask:
 
     @property
     def drop_on_fail(self) -> bool:
-        return self._env_bool("PRISM_VERTEX_INFERENCE_BASELINE_DROP_ON_FAIL", False) or self._env_bool(
-            "PRISM_VERTEX_NONPROLIF_BASELINE_DROP_ON_FAIL", False
+        return (
+            self._env_bool("PRISM_VERTEX_BASELINE_DROP_ON_FAIL", False)
+            or self._env_bool("PRISM_VERTEX_INFERENCE_BASELINE_DROP_ON_FAIL", False)
+            or self._env_bool("PRISM_VERTEX_NONPROLIF_BASELINE_DROP_ON_FAIL", False)
         )
 
     def sample_prior(self, n: int, seed: int) -> np.ndarray:
@@ -118,7 +120,23 @@ class NonproliferatingVertexTask:
 
     def get_true_parameters(self, obs_id: int = 0) -> np.ndarray:
         del obs_id
+        hat = self._load_theta_hat()
+        if hat is not None:
+            return hat
         return THETA_TRUE.copy()
+
+    def _load_theta_hat(self) -> np.ndarray | None:
+        path = self.reference_dir / "theta_hat_w165.json"
+        if not path.is_file():
+            alt = Path("data/nonproliferating_vertex/reference/theta_hat_w165.json")
+            path = alt if alt.is_file() else path
+        if not path.is_file():
+            return None
+        import json
+
+        data = json.loads(path.read_text())
+        th = np.asarray(data.get("theta_hat"), dtype=np.float64).reshape(-1)
+        return th if th.size >= 3 else None
 
     def _slice(self, x: np.ndarray) -> np.ndarray:
         return slice_summary(x, self.output_subspace)
@@ -155,14 +173,19 @@ class NonproliferatingVertexTask:
     def get_observation(self, obs_id: int = 0) -> np.ndarray:
         """Load Yan w165 mean observation (obs_id=0) and slice to inference dim."""
         subspace = self.output_subspace
-        w165_mean = self.observations_dir / "x_o_w165_mean.npy"
-        if int(obs_id) == 0 and w165_mean.exists():
-            return self._slice(np.load(w165_mean))
+        if int(obs_id) == 0 and len(subspace) == 5:
+            out5 = self.observations_dir / "x_o_w165_out5d.npy"
+            if out5.exists():
+                return np.asarray(np.load(out5), dtype=np.float64).reshape(-1)
 
         if int(obs_id) == 0 and len(subspace) == 6:
             out6 = self.observations_dir / "x_o_w165_out6d.npy"
             if out6.exists():
                 return np.asarray(np.load(out6), dtype=np.float64).reshape(-1)
+
+        w165_mean = self.observations_dir / "x_o_w165_mean.npy"
+        if int(obs_id) == 0 and w165_mean.exists():
+            return self._slice(np.load(w165_mean))
 
         path = self.observations_dir / f"x_o_seed{obs_id:02d}.npy"
         if path.exists():
@@ -173,7 +196,6 @@ class NonproliferatingVertexTask:
                 return x
             raise ValueError(f"Unexpected observation length {x.size} in {path}")
 
-        # Synthetic observation at θ* (one HF run).
         seed = obs_replicate_seed(obs_id)
         os.environ.setdefault("PRISM_VERTEX_NONPROLIF_HF_K_MEAN", "0")
         x8 = NonproliferatingVertexSimulator().run_hf_single(THETA_TRUE, seed)

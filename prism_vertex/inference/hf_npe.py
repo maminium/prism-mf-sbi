@@ -27,6 +27,18 @@ class NpeResult:
     total_seconds: float
 
 
+def _make_box_prior(task: Task, seed: int) -> torch.distributions.Distribution:
+    from prism_vertex.inference.sbi_priors import _make_prior_from_task
+
+    return _make_prior_from_task(task, seed)
+
+
+def _make_gaussian_prior(theta_t: torch.Tensor) -> torch.distributions.Distribution:
+    mean = theta_t.mean(dim=0)
+    std = theta_t.std(dim=0).clamp_min(1e-6)
+    return torch.distributions.Independent(torch.distributions.Normal(mean, std), 1)
+
+
 def run_hf_npe(
     *,
     task: Task,
@@ -49,13 +61,13 @@ def run_hf_npe(
     max_num_epochs = int(cfg.get("max_num_epochs", 200))
     z_score_x = cfg.get("z_score_x", "independent")
     z_score_theta = cfg.get("z_score_theta", "independent")
+    prior_type = str(cfg.get("prior_type", cfg.get("prior", "box"))).lower().strip()
 
     timer_total = Timer()
     timer_total.start()
 
     torch.manual_seed(derive_seed(seed, "npe", "torch"))
 
-    # Build dataset (vectorized where possible)
     theta_seed = derive_seed(seed, "npe", "prior")
     sim_seed = derive_seed(seed, "npe", "hf_sim_batch")
     theta = task.sample_prior(n=budget_hf, seed=theta_seed).astype(np.float64)
@@ -84,7 +96,7 @@ def run_hf_npe(
     if n_keep < 2:
         raise RuntimeError(
             f"HF-NPE received n={n_keep} simulations (budget_hf={budget_hf}); "
-            "cannot fit a Normal prior or train. Usually every HF launch failed (MPI)."
+            "cannot fit a prior or train. Usually every HF launch failed (MPI)."
         )
     theta_t = theta_t[:n_keep]
     x_t = x_t[:n_keep]
@@ -96,14 +108,10 @@ def run_hf_npe(
             f"HF-NPE had no finite (theta, x) rows after filtering (budget_hf={budget_hf})."
         )
 
-    # sbi prior as independent Uniform over bounding box is not correct.
-    # We treat prior implicitly by training on prior samples and using SNPE_C with prior samples only.
-    # For sampling, we use a simple Gaussian prior fit on theta samples (baseline plumbing only).
-    theta_mean = theta_t.mean(dim=0)
-    theta_std = theta_t.std(dim=0)
-    theta_std = torch.where(torch.isfinite(theta_std), theta_std, torch.ones_like(theta_std))
-    theta_std = theta_std.clamp_min(1e-6)
-    prior = torch.distributions.Independent(torch.distributions.Normal(theta_mean, theta_std), 1)
+    if prior_type in {"gaussian", "normal", "gauss"}:
+        prior = _make_gaussian_prior(theta_t)
+    else:
+        prior = _make_box_prior(task, seed)
 
     density_estimator_fun = posterior_nn(
         model=neural_net,
@@ -119,6 +127,7 @@ def run_hf_npe(
         training_batch_size=training_batch_size,
         max_num_epochs=max_num_epochs,
         show_train_summary=False,
+        validation_fraction=0.1,
     )
     posterior = inference_method.build_posterior(density_estimator).set_default_x(
         torch.as_tensor(x_o, dtype=torch.float32)
@@ -143,6 +152,7 @@ def run_hf_npe(
         "training_batch_size": training_batch_size,
         "simulation_batch_size": simulation_batch_size,
         "max_num_epochs": max_num_epochs,
+        "prior_type": "gaussian" if prior_type in {"gaussian", "normal", "gauss"} else "box",
     }
     add_nltp_exact_neural(diagnostics, posterior, theta_true, x_o)
 
@@ -153,4 +163,3 @@ def run_hf_npe(
         train_seconds=float(timer_train.elapsed_s),
         total_seconds=float(timer_total.elapsed_s),
     )
-

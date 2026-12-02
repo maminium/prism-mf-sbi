@@ -225,7 +225,9 @@ def _draw_blocked_layer(
     yy: np.ndarray,
     style: dict[str, str],
     zorder: int,
+    show_scatter: bool = False,
 ) -> None:
+    """Paper Fig 4: soft KDE wash (no scatter clutter)."""
     z_block = _kde_on_grid(points, xx, yy)
     if z_block is not None:
         z_norm = z_block / np.nanmax(z_block)
@@ -233,19 +235,19 @@ def _draw_blocked_layer(
             xx,
             yy,
             z_norm,
-            levels=12,
+            levels=np.linspace(0.05, 1.0, 14),
             cmap=style["cmap"],
-            alpha=0.50,
+            alpha=0.55,
             antialiased=True,
             zorder=zorder,
         )
-    if points.shape[0] > 0:
+    elif points.shape[0] > 0 and show_scatter:
         ax.scatter(
             points[:, 0],
             points[:, 1],
-            s=24 if style is HF_STYLE else 18,
+            s=18,
             c=style["scatter"],
-            alpha=0.40,
+            alpha=0.35,
             edgecolors="none",
             zorder=zorder + 1,
         )
@@ -258,8 +260,9 @@ def _draw_posterior_layer(
     xx: np.ndarray,
     yy: np.ndarray,
     zorder: int,
+    show_scatter: bool = False,
 ) -> None:
-    """Blue posterior KDE + scatter (always drawn on top of blocked layers)."""
+    """Paper Fig 4: soft green posterior density wash (no sample scatter)."""
     z_post = _kde_on_grid(points, xx, yy)
     if z_post is not None:
         z_norm = z_post / max(np.nanmax(z_post), 1e-12)
@@ -267,14 +270,24 @@ def _draw_posterior_layer(
             xx,
             yy,
             z_norm,
-            levels=10,
+            levels=np.linspace(0.08, 1.0, 12),
             cmap=POST_STYLE["cmap"],
-            alpha=0.62,
+            alpha=0.70,
             antialiased=True,
             zorder=zorder,
         )
+        # Light contour lines like paper ridges
+        ax.contour(
+            xx,
+            yy,
+            z_norm,
+            levels=[0.25, 0.5, 0.75],
+            colors=[POST_STYLE["edge"]],
+            linewidths=[0.6, 0.9, 1.1],
+            alpha=0.55,
+            zorder=zorder + 0.5,
+        )
     else:
-        # Degenerate / tiny sample: hexbin so posterior is still visible
         ax.hexbin(
             points[:, 0],
             points[:, 1],
@@ -285,15 +298,16 @@ def _draw_posterior_layer(
             linewidths=0.0,
             zorder=zorder,
         )
-    ax.scatter(
-        points[:, 0],
-        points[:, 1],
-        s=8,
-        c=POST_STYLE["scatter"],
-        alpha=0.28,
-        edgecolors="none",
-        zorder=zorder + 1,
-    )
+    if show_scatter:
+        ax.scatter(
+            points[:, 0],
+            points[:, 1],
+            s=6,
+            c=POST_STYLE["scatter"],
+            alpha=0.20,
+            edgecolors="none",
+            zorder=zorder + 1,
+        )
 
 
 def plot_posterior_feasibility(

@@ -21,6 +21,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
@@ -59,10 +60,11 @@ REGIME_INCONSISTENT = "Score-inference inconsistent"
 
 from scripts.figures._lib.color_palette import REGION_COLORS  # noqa: E402
 
+# manuscript Fig 3 legend: regime names only (no "(LF)" suffix).
 REGION_LABEL_SHORT: dict[str, str] = {
-    REGIME_EFFICIENCY: "Efficiency-optimal (LF)",
-    REGIME_AFFORDABILITY: "Affordability-bound (LF)",
-    REGIME_FIDELITY: "Fidelity-bound (LF)",
+    REGIME_EFFICIENCY: "Efficiency-optimal",
+    REGIME_AFFORDABILITY: "Affordability-bound",
+    REGIME_FIDELITY: "Fidelity-bound",
     REGIME_INCONSISTENT: "Score–inference inconsistent",
 }
 
@@ -86,13 +88,16 @@ HF_LINE_STYLES: dict[str, str] = {
 }
 SHADE_ALPHA = 0.12
 
-# Panel A — exact partition [xmin, xmax, ymin, ymax].
-PANEL_A_XLIM = (-2.5, 2.0)
+# Panel A — manuscript covers T70 (~−3.4); white bg (no coloured rects in manuscript).
+PANEL_A_XLIM = (-3.6, 0.55)
 PANEL_A_YLIM = (-0.95, 1.15)
 PANEL_A_RECTS: tuple[tuple[float, float, float, float, str], ...] = (
-    (-2.5, -0.15, 0.75, 1.15, REGIME_EFFICIENCY),
-    (-2.5, -0.15, -0.95, 0.75, REGIME_FIDELITY),
-    (-0.15, 2.0, -0.95, 1.15, REGIME_AFFORDABILITY),
+    (-3.6, -0.15, 0.75, 1.15, REGIME_EFFICIENCY),
+    (-3.6, -0.15, -0.95, 0.75, REGIME_FIDELITY),
+    (-0.15, 0.55, -0.95, 1.15, REGIME_AFFORDABILITY),
+)
+PANEL_A_NUM_FORMULA = (
+    r"$\tilde{n}_j=\sigma_j\dfrac{|R^2_A|\,|\rho_{\min}|}{1+\mathrm{MMD}_{\mathrm{norm}}}$"
 )
 
 # Panel B — horizontal bands aligned to HF reference lines.
@@ -105,24 +110,26 @@ PANEL_B_RECTS: tuple[tuple[float, float, float, float, str], ...] = (
 )
 
 # Panel C — gray inconsistent zones + clean regime geometry.
-PANEL_C_XLIM = (-19.0, 6.0)
-PANEL_C_YLIM = (-9.5, -0.5)
+# X limits must cover T70/T140 PRISM (~−110/−213); manuscript Fig 3C ≈ (−220, 50).
+PANEL_C_XLIM = (-230.0, 55.0)
+# Room for across-seed mean±SD whiskers (e.g. DT10 ≈ −8.3±1.7).
+PANEL_C_YLIM = (-10.2, -0.3)
 PANEL_C_GRAY_RECTS: tuple[tuple[float, float, float, float], ...] = (
-    (2.0, 6.0, -6.6, -0.5),
-    (-19.0, 2.0, -9.5, -6.6),
+    (2.0, 55.0, -6.6, -0.5),
+    (-230.0, 2.0, -9.5, -6.6),
 )
 PANEL_C_YELLOW_RECT = (-5.0, 2.0, -6.6, -5.0)
-PANEL_C_BLUE_RECT = (2.0, 6.0, -9.5, -6.6)
+PANEL_C_BLUE_RECT = (2.0, 55.0, -9.5, -6.6)
 PANEL_C_FIDELITY_POLY: tuple[tuple[float, float], ...] = (
-    (-19.0, -0.5),
+    (-230.0, -0.5),
     (2.0, -0.5),
     (2.0, -5.0),
     (-5.0, -5.0),
     (-5.0, -6.6),
-    (-19.0, -6.6),
+    (-230.0, -6.6),
 )
 
-# Point-label anchor offsets from scatter centre (dx, dy, ha, va); shared by panels A and C.
+# Point-label anchor offsets from scatter centre (dx, dy, ha, va); SI / non-standalone.
 LF_LABEL_TOP_RIGHT = (0.06, 0.04, "left", "bottom")
 LF_LABEL_TOP_LEFT = (-0.14, 0.04, "right", "bottom")
 LF_LABEL_BOTTOM_RIGHT = (0.08, -0.10, "left", "top")
@@ -137,14 +144,42 @@ PANEL_A_LABEL_STYLE: dict[str, tuple[float, float, str, str]] = {
 PANEL_A_LABEL_DEFAULT = LF_LABEL_TOP_RIGHT
 PANEL_A_LABEL_DISTANCE_SCALE = 0.82
 
-PANEL_C_LABEL_STYLE: dict[str, tuple[float, float, str, str]] = {
-    "lf_DT10": LF_LABEL_BOTTOM_LEFT,
-    "lf_DT02": LF_LABEL_BOTTOM_LEFT,
-    "lf_R2": LF_LABEL_BOTTOM_LEFT,
+# Manuscript standalone: offset points (like manuscript / Fig 6) — avoids data-unit pile-ups.
+PANEL_A_LABEL_XYTEXT: dict[str, tuple[float, float]] = {
+    "lf_T70": (6, -8),
+    "lf_T140": (6, 4),
+    "lf_T350": (6, 4),
+    "lf_DT10": (-4, 9),
+    "lf_DT05": (4, -11),
+    "lf_DT02": (5, 8),
+    "lf_R1": (5, -10),
+    "lf_R2": (5, 9),
+    "lf_R5": (6, 5),
 }
-PANEL_C_LABEL_DEFAULT = LF_LABEL_TOP_RIGHT
+# Offsets tuned for across-seed means (T140≈−3.5, K/ΔT cluster near x=0…45).
+PANEL_C_LABEL_XYTEXT: dict[str, tuple[float, float]] = {
+    "lf_T140": (7, 8),
+    "lf_T70": (7, -10),
+    "lf_T350": (8, 6),
+    "lf_R5": (-12, 10),
+    "lf_R2": (-12, -8),
+    "lf_R1": (9, 6),
+    "lf_DT02": (9, -12),
+    "lf_DT05": (-14, -6),
+    "lf_DT10": (-12, 8),
+}
 
-PANEL_B_HF_LABEL_OFFSET = 0.18
+PANEL_C_LABEL_TOP_RIGHT = (5.0, 0.15, "left", "bottom")
+PANEL_C_LABEL_STYLE: dict[str, tuple[float, float, str, str]] = {
+    "lf_DT10": (-5.0, -0.25, "right", "top"),
+    "lf_DT02": (-5.0, -0.25, "right", "top"),
+    "lf_R2": (-5.0, -0.25, "right", "top"),
+    "lf_T140": PANEL_C_LABEL_TOP_RIGHT,
+    "lf_T70": PANEL_C_LABEL_TOP_RIGHT,
+}
+PANEL_C_LABEL_DEFAULT = PANEL_C_LABEL_TOP_RIGHT
+
+PANEL_B_HF_LABEL_OFFSET = 0.22
 LF_LABEL_ZORDER = 8
 LF_LABEL_FONTSIZE = 7
 
@@ -153,6 +188,30 @@ def _lf_point_label(lf_id: str, *, standalone: bool) -> str:
     if standalone:
         return FIG3_LF_LABELS.get(lf_id, lf_id)
     return SHORT.get(lf_id, lf_id)
+
+
+def _annotate_offset_points(
+    ax: plt.Axes,
+    x: float,
+    y: float,
+    label: str,
+    *,
+    xytext: tuple[float, float],
+    color: str,
+) -> None:
+    ax.annotate(
+        label,
+        xy=(x, y),
+        xytext=xytext,
+        textcoords="offset points",
+        fontsize=LF_LABEL_FONTSIZE,
+        fontweight="bold",
+        color=color,
+        ha="left" if xytext[0] >= 0 else "right",
+        va="bottom" if xytext[1] >= 0 else "top",
+        zorder=LF_LABEL_ZORDER,
+        clip_on=False,
+    )
 
 
 def _annotate_lf_point(
@@ -168,9 +227,16 @@ def _annotate_lf_point(
 ) -> None:
     label = _lf_point_label(lf_id, standalone=standalone)
     if standalone:
-        dx, dy, ha, va = style_map.get(lf_id, default_style)
-    else:
-        dx, dy, ha, va = 0.05, 0.03, "left", "bottom"
+        _annotate_offset_points(
+            ax,
+            x,
+            y,
+            label,
+            xytext=PANEL_C_LABEL_XYTEXT.get(lf_id, (6, 4)),
+            color=color,
+        )
+        return
+    dx, dy, ha, va = 0.05, 0.03, "left", "bottom"
     ax.text(
         x + dx,
         y + dy,
@@ -181,6 +247,7 @@ def _annotate_lf_point(
         ha=ha,
         va=va,
         zorder=LF_LABEL_ZORDER,
+        clip_on=False,
     )
 
 
@@ -189,11 +256,16 @@ def _annotate_panel_a_point(
 ) -> None:
     label = _lf_point_label(lf_id, standalone=standalone)
     if standalone:
-        dx, dy, ha, va = PANEL_A_LABEL_STYLE.get(lf_id, PANEL_A_LABEL_DEFAULT)
-        dx *= PANEL_A_LABEL_DISTANCE_SCALE
-        dy *= PANEL_A_LABEL_DISTANCE_SCALE
-    else:
-        dx, dy, ha, va = 0.05, 0.03, "left", "bottom"
+        _annotate_offset_points(
+            ax,
+            x,
+            y,
+            label,
+            xytext=PANEL_A_LABEL_XYTEXT.get(lf_id, (5, 4)),
+            color="0.22",
+        )
+        return
+    dx, dy, ha, va = 0.05, 0.03, "left", "bottom"
     ax.text(
         x + dx,
         y + dy,
@@ -204,6 +276,7 @@ def _annotate_panel_a_point(
         ha=ha,
         va=va,
         zorder=LF_LABEL_ZORDER,
+        clip_on=False,
     )
 
 
@@ -237,7 +310,38 @@ def _stat_box(ax: plt.Axes, text: str, *, x: float = 0.97, y: float = 0.97) -> N
     ax.text(x - 0.175, y - 0.06, text, transform=ax.transAxes, ha="center", va="center", fontsize=9, color="0.15")
 
 
+def _per_seed_nltp_path(exp_dir: Path) -> Path:
+    return fig4_comparison_dir(exp_dir) / "runs_metrics_per_seed.csv"
+
+
 def _load_nltp_curves(exp_dir: Path) -> pd.DataFrame:
+    """NLTP-vs-cost curves with across-seed mean±SD (Fig 3B)."""
+    per_seed = _per_seed_nltp_path(exp_dir)
+    if per_seed.is_file():
+        raw = pd.read_csv(per_seed)
+        mf = raw[raw["method"] == "mf_sbi"].copy()
+        rows: list[dict[str, float | str]] = []
+        for (lf_id, budget_id), g in mf.groupby(["lf_id", "budget_id"]):
+            y = g["nltp_exact"].to_numpy(dtype=float)
+            y = y[np.isfinite(y)]
+            if y.size == 0:
+                continue
+            cost = g["total_cost"].to_numpy(dtype=float)
+            cost = cost[np.isfinite(cost)]
+            rows.append(
+                {
+                    "method": str(lf_id),
+                    "budget": str(budget_id),
+                    "metric_name": "nltp_exact",
+                    "metric_value_mean": float(y.mean()),
+                    "metric_value_std": float(y.std(ddof=1)) if y.size > 1 else 0.0,
+                    "x_cost": float(cost.mean()) if cost.size else np.nan,
+                    "region": REGION_BY_LF.get(str(lf_id), ""),
+                }
+            )
+        out = pd.DataFrame(rows)
+        return out[np.isfinite(out["x_cost"])].sort_values(["method", "x_cost"])
+
     comparison_dir = fig4_comparison_dir(exp_dir)
     acc = pd.read_csv(comparison_dir / "accuracy_metrics.csv")
     eff = pd.read_csv(comparison_dir / "efficiency_metrics.csv")
@@ -248,6 +352,7 @@ def _load_nltp_curves(exp_dir: Path) -> pd.DataFrame:
 
 
 def _summarize_best_nltp(feat: pd.DataFrame, nltp_df: pd.DataFrame) -> pd.DataFrame:
+    """Fallback when per-seed table is absent: min over budget of curve means."""
     rows: list[dict[str, float | str]] = []
     for lf_id, g in nltp_df.groupby("method"):
         g = g.sort_values("x_cost")
@@ -257,12 +362,44 @@ def _summarize_best_nltp(feat: pd.DataFrame, nltp_df: pd.DataFrame) -> pd.DataFr
             {
                 "lf_id": lf_id,
                 "best_nltp": float(best["metric_value_mean"]),
+                "best_nltp_std": float(best.get("metric_value_std", 0.0) or 0.0),
                 "best_cost": float(best["x_cost"]),
                 "max_cost_nltp": float(last["metric_value_mean"]),
                 "nltp_rebound": float(last["metric_value_mean"] - best["metric_value_mean"]),
                 "region": str(REGION_BY_LF[lf_id]),
             }
         )
+    return feat.merge(pd.DataFrame(rows), on="lf_id", how="left")
+
+
+def _summarize_best_nltp_across_seeds(feat: pd.DataFrame, exp_dir: Path) -> pd.DataFrame | None:
+    """Per LF: mean±SD of each seed's best (min) NLTP over LF budgets — paper Fig 3C."""
+    path = _per_seed_nltp_path(exp_dir)
+    if not path.is_file():
+        return None
+    raw = pd.read_csv(path)
+    mf = raw[raw["method"] == "mf_sbi"].copy()
+    rows: list[dict[str, float | str]] = []
+    for lf_id, g in mf.groupby("lf_id"):
+        per_seed: list[float] = []
+        for _, sg in g.groupby("seed"):
+            y = sg["nltp_exact"].to_numpy(dtype=float)
+            y = y[np.isfinite(y)]
+            if y.size:
+                per_seed.append(float(np.min(y)))
+        if not per_seed:
+            continue
+        arr = np.asarray(per_seed, dtype=float)
+        rows.append(
+            {
+                "lf_id": str(lf_id),
+                "best_nltp": float(arr.mean()),
+                "best_nltp_std": float(arr.std(ddof=1)) if arr.size > 1 else 0.0,
+                "region": str(REGION_BY_LF.get(str(lf_id), "")),
+            }
+        )
+    if not rows:
+        return None
     return feat.merge(pd.DataFrame(rows), on="lf_id", how="left")
 
 
@@ -329,10 +466,12 @@ def _add_panel_c_region_lines(ax: plt.Axes) -> None:
 def _panel_scoreboard_regions(ax: plt.Axes, feat: pd.DataFrame, *, standalone: bool = False) -> None:
     ax.set_xlim(*PANEL_A_XLIM)
     ax.set_ylim(*PANEL_A_YLIM)
-    _add_rect_shading(ax, PANEL_A_RECTS)
+    if not standalone:
+        _add_rect_shading(ax, PANEL_A_RECTS)
     ax.axhline(0, color=MANUSCRIPT_REGION_LINE_COLOR, lw=MANUSCRIPT_REGION_LINE_LW, zorder=1)
-    ax.axvline(-0.15, color=MANUSCRIPT_REGION_LINE_COLOR, lw=MANUSCRIPT_REGION_LINE_LW, linestyle=":", zorder=1)
-    ax.axhline(0.75, color=MANUSCRIPT_REGION_LINE_COLOR, lw=MANUSCRIPT_REGION_LINE_LW, linestyle=":", zorder=1)
+    if not standalone:
+        ax.axvline(-0.15, color=MANUSCRIPT_REGION_LINE_COLOR, lw=MANUSCRIPT_REGION_LINE_LW, linestyle=":", zorder=1)
+        ax.axhline(0.75, color=MANUSCRIPT_REGION_LINE_COLOR, lw=MANUSCRIPT_REGION_LINE_LW, linestyle=":", zorder=1)
 
     for _, row in feat.iterrows():
         lf = str(row["lf_id"])
@@ -350,8 +489,15 @@ def _panel_scoreboard_regions(ax: plt.Axes, feat: pd.DataFrame, *, standalone: b
             ax, float(row["log10_den"]), float(row["S3_num"]), str(row["lf_id"]), standalone=standalone
         )
 
-    ax.set_xlabel(DEN_LOG_FORMULA, fontsize=8)
-    ax.set_ylabel(NUM_FORMULA, fontsize=8)
+    ax.set_xlabel(r"$\log_{10} c_j$" if standalone else DEN_LOG_FORMULA, fontsize=8, labelpad=4)
+    ylab = PANEL_A_NUM_FORMULA if standalone else NUM_FORMULA
+    ax.set_ylabel(ylab, fontsize=8, labelpad=10)
+    if standalone:
+        from scripts.figures._lib.fig3_style import style_axes_like_fig4
+
+        style_axes_like_fig4(ax)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
     if not standalone:
         ax.set_title("Scoreboard regimes", fontsize=10, fontweight="bold", loc="left", pad=8)
         _panel_letter(ax, "A")
@@ -360,13 +506,30 @@ def _panel_scoreboard_regions(ax: plt.Axes, feat: pd.DataFrame, *, standalone: b
 
 def _plot_lf_curve_regime(ax: plt.Axes, g: pd.DataFrame, lf_id: str) -> None:
     regime = REGION_BY_LF[lf_id]
+    color = REGION_COLORS[regime]
     mx = g["x_cost"].to_numpy(dtype=float)
     my = g["metric_value_mean"].to_numpy(dtype=float)
+    my_err = (
+        g["metric_value_std"].to_numpy(dtype=float)
+        if "metric_value_std" in g.columns
+        else np.zeros_like(my)
+    )
+    # Fig 3B / Fig 6-style: coloured error bars under the markers.
+    ax.errorbar(
+        mx,
+        my,
+        yerr=np.nan_to_num(my_err, nan=0.0),
+        fmt="none",
+        ecolor=color,
+        elinewidth=1.0,
+        capsize=2.2,
+        zorder=4,
+    )
     plot_manuscript_curve(
         ax,
         mx,
         my,
-        color=REGION_COLORS[regime],
+        color=color,
         linestyle=lf_manuscript_linestyle(lf_id),
         marker=lf_manuscript_marker(lf_id),
         markersize=MANUSCRIPT_CURVE_MS_T_PANEL_B if lf_id.startswith("lf_T") else None,
@@ -378,12 +541,27 @@ def _panel_nltp_regions(
     ax: plt.Axes, exp_dir: Path, nltp_df: pd.DataFrame, *, obs_id: int, seed: int, standalone: bool = False
 ) -> None:
     x_lo, x_hi = PANEL_B_XLIM
-    _add_rect_shading(ax, PANEL_B_RECTS)
+    # Manuscript Fig 3B: no coloured regime fills (HF lines carry the reference).
+    if not standalone:
+        _add_rect_shading(ax, PANEL_B_RECTS)
 
     hf_labels: list[tuple[str, float]] = []
     hf_methods = ("hf_snpe", "hf_npe", "hf_smc_abc")
+    # Paper Fig 3B: light grey bands around HF baselines (seed scatter ≈ ±0.35).
+    hf_band = 0.35
     for method in hf_methods:
         nltp = _hf_nltp_at_max_budget(exp_dir, method, obs_id, seed)
+        if standalone:
+            ax.axhspan(
+                nltp - hf_band,
+                nltp + hf_band,
+                xmin=0.0,
+                xmax=1.0,
+                facecolor="0.82",
+                edgecolor="none",
+                alpha=0.35,
+                zorder=1,
+            )
         linestyle = HF_LINE_STYLES[method]
         ax.hlines(
             nltp,
@@ -405,8 +583,17 @@ def _panel_nltp_regions(
     _safe_set_log_xscale(ax, np.array([x_lo, x_hi], dtype=float))
     ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(*PANEL_B_YLIM)
-    ax.set_xlabel("Total cost")
-    ax.set_ylabel("nltp_exact")
+    ax.set_xlabel("Total cost", fontsize=8, labelpad=4)
+    ax.set_ylabel("nltp_exact", fontsize=8, labelpad=6)
+    # Fig 3B: avoid crowded scientific-notation tick pile-up on log-x.
+    ax.xaxis.set_major_locator(matplotlib.ticker.LogLocator(base=10.0, numticks=4))
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    if standalone:
+        from scripts.figures._lib.fig3_style import style_axes_like_fig4
+
+        style_axes_like_fig4(ax)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
     if not standalone:
         ax.set_title("NLTP budget regimes", fontsize=10, fontweight="bold", loc="left", pad=8)
         _panel_letter(ax, "B")
@@ -420,7 +607,7 @@ def _panel_nltp_regions(
             y_text,
             label,
             transform=ax.get_yaxis_transform(),
-            fontsize=8,
+            fontsize=7.5,
             color=HF_LINE_COLOR,
             va="bottom",
             ha="right",
@@ -447,26 +634,51 @@ def _panel_score_vs_best_nltp(
 ) -> None:
     xs = summary["S3_val"].to_numpy(float)
     ys = summary["best_nltp"].to_numpy(float)
+    yerr = (
+        summary["best_nltp_std"].to_numpy(float)
+        if "best_nltp_std" in summary.columns
+        else np.zeros_like(ys)
+    )
     ax.set_xlim(*PANEL_C_XLIM)
     ax.set_ylim(*PANEL_C_YLIM)
-    _add_panel_c_shading(ax)
-    _add_panel_c_region_lines(ax)
 
+    # Same structure as Fig 6B: regime-coloured error bars + family markers.
     for region in (REGIME_EFFICIENCY, REGIME_AFFORDABILITY, REGIME_FIDELITY):
         g = summary[summary["region"] == region]
         for _, row in g.iterrows():
             lf = str(row["lf_id"])
+            color = REGION_COLORS[region]
+            x = float(row["S3_val"])
+            y = float(row["best_nltp"])
+            e = float(row["best_nltp_std"]) if "best_nltp_std" in row.index and np.isfinite(row["best_nltp_std"]) else 0.0
+            ax.errorbar(
+                x,
+                y,
+                yerr=e,
+                fmt="none",
+                ecolor=color,
+                elinewidth=1.0,
+                capsize=2.2,
+                zorder=3,
+            )
             plot_manuscript_regime_scatter(
                 ax,
-                [row["S3_val"]],
-                [row["best_nltp"]],
-                color=REGION_COLORS[region],
+                [x],
+                [y],
+                color=color,
                 marker=lf_manuscript_marker(lf),
                 zorder=4,
             )
     _annotate_points(ax, summary, "S3_val", "best_nltp", standalone=standalone)
-    ax.set_xlabel(r"$S_3$ scoreboard score")
-    ax.set_ylabel("best nltp_exact over LF budgets")
+    # manuscript Fig 3C axis names.
+    ax.set_xlabel("PRISM", fontsize=8, labelpad=4)
+    ax.set_ylabel("mean best NLTP across seeds", fontsize=8, labelpad=6)
+    if standalone:
+        from scripts.figures._lib.fig3_style import style_axes_like_fig4
+
+        style_axes_like_fig4(ax)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
     if not standalone:
         ax.set_title("Scoreboard predicts best NLTP", fontsize=10, fontweight="bold", loc="left", pad=8)
         _panel_letter(ax, "C")

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from prism_vertex.benchmark.prism_score import attach_prism_eq8
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -92,12 +93,8 @@ def _s3_parts(row: pd.Series) -> tuple[float, float, float]:
 
 
 def _attach_s3(feat: pd.DataFrame) -> pd.DataFrame:
-    parts = feat.apply(lambda r: pd.Series(_s3_parts(r), index=["S3_num", "S3_den", "S3_val"]), axis=1)
-    out = feat.copy()
-    out[["S3_num", "S3_den", "S3_val"]] = parts
-    out["log10_den"] = np.log10(out["S3_den"].clip(lower=1e-12))
-    out["log10_cost"] = np.log10(out["cost_ratio"].clip(lower=1e-12))
-    return out
+    """Paper Eq. (8) PRISM for scoreboard / Fig 3 panels."""
+    return attach_prism_eq8(feat)
 
 
 def _load_features(exp_dir: Path) -> pd.DataFrame:

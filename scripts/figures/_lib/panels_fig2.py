@@ -13,6 +13,7 @@ from matplotlib.colors import Normalize
 from matplotlib.patches import Rectangle
 
 from prism_vertex.benchmark.lf_selection_features import _level_a_arrays, _per_dim_rho
+from prism_vertex.benchmark.prism_score import PRISM_EQ8_FORMULA, attach_prism_eq8
 from scripts.figures._lib.color_palette import LF_COLORS, correlation_cmap
 
 # ΔT rows: 0.1 → 0.05 → 0.02 (colours densify along this order, like T and R).
@@ -32,9 +33,10 @@ SHORT: dict[str, str] = {
     "lf_T70": "T70",
     "lf_T140": "T140",
     "lf_T350": "T350",
-    "lf_DT02": r"$\Delta T$0.02",
-    "lf_DT05": r"$\Delta T$0.05",
-    "lf_DT10": r"$\Delta T$0.1",
+    # Thin space after ΔT matches Fig 2/3 tick / point labels.
+    "lf_DT02": r"$\Delta T\,$0.02",
+    "lf_DT05": r"$\Delta T\,$0.05",
+    "lf_DT10": r"$\Delta T\,$0.1",
     "lf_R1": "K1",
     "lf_R2": "K2",
     "lf_R5": "K5",
@@ -57,8 +59,8 @@ SUMMARY_LABELS = ("S1", "S2", "S3", "S4", "S5", "S6")
 
 FIG3_OUT_DIR = "fig 3"
 FIG_PAD_IN = 0.015
-ROW_PANEL_GAP_IN = 0.2
-ROW_GAP_IN = ROW_PANEL_GAP_IN
+ROW_PANEL_GAP_IN = 0.28
+ROW_GAP_IN = 0.42
 ANNOTATE_MIN_CD = 1e-2
 FIG3_BAR_WIDTH_SCALE = 0.5
 FIG3_BAR_WIDTH_SCALE_COMPACT = 0.25
@@ -68,17 +70,10 @@ PANEL_TITLES = {
     "a": r"$\mathbf{(A)}$ $\rho$",
     "b": r"$\mathbf{(B)}$ $R^2$",
     "c": r"$\mathbf{(C)}$ $\mathrm{MMD}_{\mathrm{norm}}$",
-    "d": r"$\mathbf{(D)}$ $\|\mathrm{Bias}\|_2$",
-    "e": r"$\mathbf{(E)}$ $c_j$",
-    "f": r"$\mathbf{(F)}$ PRISM",
-    "g": r"$\mathbf{(G)}$ $N_{\mathrm{LF}}^{\max}$",
+    "d": r"$\mathbf{(D)}$ $c_j$",
+    "e": r"$\mathbf{(E)}$ PRISM",
+    "f": r"$\mathbf{(F)}$ $N_{\mathrm{LF}}^{\max}$",
 }
-
-PRISM_FORMULA = (
-    r"$\mathrm{PRISM}(j)=\dfrac{R^2\,\rho_{\min}/(1+\mathrm{MMD}_{\mathrm{norm}})}"
-    r"{c_j(1+\|\mathrm{Bias}\|_2^2)\max(1,\,c_j/0.3)}$"
-)
-S3_FORMULA = PRISM_FORMULA  # legacy alias
 
 S3_X_TICKS = 6
 N_LF_CAP = 10_000
@@ -87,28 +82,26 @@ COMPACT_BAR_X_TICKS = 3
 
 
 def apply_rcparams() -> None:
-    """Exact Mo 8 manuscript Arial-10 setup (registered TTF + custom mathtext)."""
-    arial = Path.home() / ".local/share/fonts/arial/arial.ttf"
-    if arial.is_file():
-        fm.fontManager.addfont(str(arial))
-    for name in ("arialbd.ttf", "ariali.ttf", "arialbi.ttf"):
-        bold = arial.with_name(name) if arial.is_file() else None
-        if bold is not None and bold.is_file():
-            fm.fontManager.addfont(str(bold))
+    """Paper figure fonts: Liberation Sans + DejaVu mathtext (manuscript)."""
+    for ttf in (
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf"),
+    ):
+        if ttf.is_file():
+            fm.fontManager.addfont(str(ttf))
     plt.rcParams.update(
         {
             "font.family": "sans-serif",
-            "font.sans-serif": ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"],
+            "font.sans-serif": ["Liberation Sans", "Arial", "Helvetica", "DejaVu Sans"],
             "font.size": 10,
             "axes.labelsize": 10,
             "axes.titlesize": 10,
             "xtick.labelsize": 10,
             "ytick.labelsize": 10,
             "legend.fontsize": 10,
-            "mathtext.fontset": "custom",
-            "mathtext.rm": "Arial",
-            "mathtext.it": "Arial:italic",
-            "mathtext.bf": "Arial:bold",
+            "mathtext.fontset": "dejavusans",
             "figure.facecolor": "white",
             "axes.facecolor": "white",
             "axes.unicode_minus": False,
@@ -231,33 +224,8 @@ def load_features(exp_dir: Path) -> pd.DataFrame:
     return attach_s3_values(feat)
 
 
-def _signed_s3_numerator(r2: float, rho_min: float, inv_mmd: float) -> float:
-    raw = r2 * rho_min * inv_mmd
-    if not np.isfinite(raw):
-        return float("nan")
-    if r2 < 0 or rho_min < 0:
-        return -abs(raw)
-    return float(raw)
-
-
 def attach_s3_values(feat: pd.DataFrame) -> pd.DataFrame:
-    out = feat.copy()
-
-    def _row_s3(row: pd.Series) -> float:
-        c = float(row["cost_ratio"])
-        r2 = float(row["R2_A"])
-        rho_min = float(row["rho_min"])
-        mmd_norm = float(row["mmd_norm"])
-        bias = float(row["bias_norm"])
-        if c <= 0 or not np.isfinite(rho_min) or not np.isfinite(mmd_norm):
-            return float("nan")
-        inv_mmd = 1.0 / (1.0 + mmd_norm)
-        num = _signed_s3_numerator(r2, rho_min, inv_mmd)
-        den = c * (1.0 + bias**2) * max(1.0, c / 0.30)
-        return float(num / den) if den > 0 else float("nan")
-
-    out["S3_val"] = out.apply(_row_s3, axis=1)
-    return out
+    return attach_prism_eq8(feat)
 
 
 def load_cost_minutes(exp_dir: Path) -> pd.DataFrame:
@@ -317,7 +285,8 @@ def _label_text_color(hex_color: str) -> str:
 
 
 def _fig_height_in() -> float:
-    return FIG_SIZE[1] + HEATMAP_EXTRA_HEIGHT_IN
+    # Slightly taller than base so two-row Fig 2 matches manuscript ~2011 px @ 300 dpi.
+    return FIG_SIZE[1] + HEATMAP_EXTRA_HEIGHT_IN + 0.06
 
 
 def _title_y_frac_for_row(row_idx: int, fig_total_h_in: float) -> float:
@@ -339,8 +308,7 @@ def _fig3_abcde_bar_specs() -> tuple:
     return (
         ("R2_A", True, format_signed_r2, None),
         ("mmd_norm", False, format_small_or_decimal, ANNOTATE_MIN_CD),
-        ("bias_norm", False, format_small_or_decimal, ANNOTATE_MIN_CD),
-        ("cost_min", False, format_cost_minutes, None),
+        ("cost_ratio", False, format_small_or_decimal, None),
     )
 
 
@@ -362,18 +330,21 @@ def _fig3_panel_widths(feat: pd.DataFrame, row_h_in: float) -> list[float]:
 
 
 def _fig3_fg_slot_widths(panel_widths: list[float]) -> tuple[float, float]:
-    f_slot = panel_widths[0] + panel_widths[1] + panel_widths[2] + 2 * ROW_PANEL_GAP_IN
-    g_slot = panel_widths[3] + panel_widths[4] + ROW_PANEL_GAP_IN
-    return f_slot, g_slot
+    # Paper Fig 2: bottom (E) and (F) are equal width, each ~half the top row.
+    top_w = sum(panel_widths) + max(0, len(panel_widths) - 1) * ROW_PANEL_GAP_IN
+    half = 0.5 * (top_w - ROW_PANEL_GAP_IN)
+    return half, half
 
 
 def _panel_a_width_in(row_h_in: float) -> float:
     cell_w_in = row_h_in * HEATMAP_CELL_WIDTH_SCALE
-    return (1 + len(SUMMARY_LABELS)) * cell_w_in
+    label_w_in = _lf_label_width_in(row_h_in)
+    return label_w_in + len(SUMMARY_LABELS) * cell_w_in
 
 
 def _lf_label_width_in(row_h_in: float) -> float:
-    return row_h_in * HEATMAP_CELL_WIDTH_SCALE
+    # Floor width so ΔT / K swatch labels are not cropped after width scaling.
+    return max(0.58, row_h_in * HEATMAP_CELL_WIDTH_SCALE)
 
 
 def _panel_f_content_width_in(feat: pd.DataFrame, row_h_in: float) -> float:
@@ -401,19 +372,12 @@ def _panel_f_content_width_in(feat: pd.DataFrame, row_h_in: float) -> float:
 
 
 def _panel_g_content_width_in(feat: pd.DataFrame, row_h_in: float) -> float:
-    """Total content width for panel (g): panels (d) + (e)."""
-    d_kw = _bar_panel_draw_kwargs("bias_norm")
-    e_kw = _bar_panel_draw_kwargs("cost_min")
+    """Width for bottom-right N_LF^max slot (= cost panel width)."""
+    del row_h_in
+    e_kw = _bar_panel_draw_kwargs("cost_ratio")
     return _measure_bar_width_in(
         feat,
-        "bias_norm",
-        signed=False,
-        value_fmt=format_small_or_decimal,
-        annotate_min=ANNOTATE_MIN_CD,
-        **d_kw,
-    ) + _measure_bar_width_in(
-        feat,
-        "cost_min",
+        "cost_ratio",
         signed=False,
         value_fmt=format_cost_minutes,
         **e_kw,
@@ -429,10 +393,11 @@ def _save_figure(fig: plt.Figure, out_stem: Path, *, dpi: int) -> tuple[Path, Pa
     out_stem.parent.mkdir(parents=True, exist_ok=True)
     png = out_stem.with_suffix(".png")
     pdf = out_stem.with_suffix(".pdf")
-    kw = dict(facecolor="white", bbox_inches="tight", pad_inches=FIG_PAD_IN)
-    save_matplotlib_manuscript_png(fig, png, save_kwargs=kw)
-    fig.savefig(pdf, **kw)
-    save_manuscript_submission_formats(fig, out_stem, dpi=dpi, save_kwargs=dict(pad_inches=FIG_PAD_IN))
+    # Generous pad so LF swatches / N_LF ≥ labels / colorbar are not tight-cropped.
+    kw = dict(facecolor="white", bbox_inches="tight", pad_inches=0.20)
+    save_matplotlib_manuscript_png(fig, png, dpi=dpi, save_kwargs=kw)
+    fig.savefig(pdf, dpi=dpi, **kw)
+    save_manuscript_submission_formats(fig, out_stem, dpi=dpi, save_kwargs=dict(pad_inches=0.20))
     plt.close(fig)
     return png, pdf
 
@@ -565,7 +530,7 @@ def _draw_lf_label_column(
     ax_labels.set_ylim(float(n_rows), 0.0)
     ax_labels.axis("off")
     cell_h_frac = grid_h_in / n_rows / fig.get_size_inches()[1]
-    label_pt = max(5.0, min(6.5, cell_h_frac * fig.get_size_inches()[1] * 72 * 0.36))
+    label_pt = max(5.5, min(7.0, cell_h_frac * fig.get_size_inches()[1] * 72 * 0.40))
     for i, lf in enumerate(FIG3_LF_ORDER):
         color = LF_COLORS[lf]
         ax_labels.add_patch(
@@ -587,7 +552,7 @@ def _draw_lf_label_column(
             va="center",
             fontsize=label_pt,
             color=_label_text_color(color),
-            fontweight="medium",
+            fontweight="bold",
             clip_on=False,
         )
     return label_w_in
@@ -649,21 +614,6 @@ def _draw_s3_lollipop_on_axes(ax: plt.Axes, feat: pd.DataFrame) -> None:
     ax.tick_params(axis="x", labelsize=9, length=3, width=0.6, pad=2)
     ax.tick_params(axis="y", length=0, labelleft=False, left=False)
 
-    t140_y = float(list(FIG3_LF_ORDER).index("lf_T140"))
-    y_formula = 0.5 * (t140_y + (n - 0.5))
-    x_formula = -10.0
-    if xlim[0] <= x_formula <= 0.0:
-        ax.text(
-            x_formula,
-            y_formula,
-            PRISM_FORMULA,
-            ha="center",
-            va="center",
-            fontsize=7.5,
-            color="0.12",
-            zorder=6,
-        )
-
 
 def _draw_panel_f_on_fig(
     fig: plt.Figure,
@@ -694,9 +644,9 @@ def plot_s3_lollipop_panel(
     *,
     out_stem: Path,
     dpi: int = DPI,
-    title: str = PANEL_TITLES["f"],
+    title: str = PANEL_TITLES["e"],
 ) -> tuple[Path, Path]:
-    """Panel (f): signed PRISM lollipop chart with heatmap-matched LF labels."""
+    """Panel (e): signed PRISM lollipop chart with heatmap-matched LF labels."""
     apply_rcparams()
     grid_y0_in, grid_h_in, row_h_in = _grid_geometry_inches()
     content_w = _panel_f_content_width_in(feat, row_h_in)
@@ -756,17 +706,28 @@ def _draw_n_lf_max_on_axes(ax: plt.Axes, feat: pd.DataFrame) -> None:
 
     ax.axvline(N_LF_CAP, color=LF_COLORS["lf_DT02"], ls="--", lw=1.2, zorder=1)
     ax.set_xscale("log")
-    ax.set_xlim(8.0, N_LF_CAP * 1.14)
+    # Extra right room so "≥ …" value labels are not clipped (Fig 2F).
+    ax.set_xlim(8.0, N_LF_CAP * 2.35)
     ax.set_xticks(list(AFFORD_X_TICKS))
     ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: format_n_lf(v)))
     _apply_bar_axis_style(ax, n)
 
-    label_x = N_LF_CAP * 1.06
+    label_x = N_LF_CAP * 1.15
     for yi, raw, is_trunc in zip(y, n_raw, truncated):
         if not np.isfinite(raw):
             continue
         txt = rf"$\geq${format_n_lf(raw)}" if is_trunc else format_n_lf(raw)
-        ax.text(label_x, yi, txt, va="center", ha="left", fontsize=8, color="0.12", zorder=6)
+        ax.text(
+            label_x,
+            yi,
+            txt,
+            va="center",
+            ha="left",
+            fontsize=8,
+            color="0.12",
+            zorder=6,
+            clip_on=False,
+        )
 
 
 def plot_n_lf_max_panel(
@@ -774,9 +735,9 @@ def plot_n_lf_max_panel(
     *,
     out_stem: Path,
     dpi: int = DPI,
-    title: str = PANEL_TITLES["g"],
+    title: str = PANEL_TITLES["f"],
 ) -> tuple[Path, Path]:
-    """Panel (g): log-scale :math:`N_{LF}^{max}` bars with display cap at 10,000."""
+    """Panel (f): log-scale N_LF^max bars with display cap at 10,000."""
     apply_rcparams()
     grid_y0_in, grid_h_in, row_h_in = _grid_geometry_inches()
     content_w = _panel_g_content_width_in(feat, row_h_in)
@@ -808,17 +769,15 @@ def _draw_panel_a_on_fig(
 ) -> None:
     n_rows, n_cols = rho_mat.shape
     cell_w_in = row_h_in * HEATMAP_CELL_WIDTH_SCALE
-    label_w_in = cell_w_in
     heat_w_in = n_cols * cell_w_in
     header_h_in = 0.12
     cbar_h_in = 0.15
 
     x_label_in = slot_x_in
-    x_heat_in = x_label_in + label_w_in
     y_header_in = grid_y0_in + grid_h_in + 0.02
     y_cbar_in = max(0.08, grid_y0_in - cbar_h_in - 0.04)
 
-    _draw_lf_label_column(
+    label_w_in = _draw_lf_label_column(
         fig,
         slot_x_in=x_label_in,
         grid_y0_in=grid_y0_in,
@@ -826,6 +785,7 @@ def _draw_panel_a_on_fig(
         row_h_in=row_h_in,
         n_rows=n_rows,
     )
+    x_heat_in = x_label_in + label_w_in
     ax_heat = _add_axes_inches(fig, x_heat_in, grid_y0_in, heat_w_in, grid_h_in)
 
     norm = Normalize(vmin=-1.0, vmax=1.0)
@@ -992,7 +952,7 @@ def plot_fig3_abcde_row(
 
     title_y = _title_y_frac_for_row(0, fig_h_in)
     slot_x = FIG_PAD_IN
-    for panel_w, title in zip(panel_widths, (PANEL_TITLES[k] for k in "abcde")):
+    for panel_w, title in zip(panel_widths, (PANEL_TITLES[k] for k in "abcd")):
         fig.text(
             (slot_x + 0.5 * panel_w) / fig_w_in,
             title_y,
@@ -1007,13 +967,13 @@ def plot_fig3_abcde_row(
     return _save_figure(fig, out_stem, dpi=dpi)
 
 
-def plot_fig3_abcdefg(
+def plot_manuscript_fig2(
     exp_dir: Path,
     out_stem: Path,
     *,
     dpi: int = DPI,
 ) -> tuple[Path, Path]:
-    """Panels (a)–(g): ABCDE row on top, F and G aligned below."""
+    """Panels (a)-(f): ABCD on top (no bias), PRISM and N_LF^max below."""
     apply_rcparams()
     feat = load_features(exp_dir)
     feat = feat.assign(cost_min=load_cost_minutes(exp_dir)["cost_min"].to_numpy())
@@ -1024,9 +984,19 @@ def plot_fig3_abcdefg(
     panel_widths = _fig3_panel_widths(feat, row_h_in)
     bar_specs = _fig3_abcde_bar_specs()
     f_slot_w, g_slot_w = _fig3_fg_slot_widths(panel_widths)
-
+    # Scale to manuscript fig2 width (~3382 px @ 300 dpi ≈ 11.27 in).
     n_gaps = len(panel_widths) - 1
-    fig_w_in = sum(panel_widths) + 2 * FIG_PAD_IN + n_gaps * ROW_PANEL_GAP_IN
+    raw_w = sum(panel_widths) + 2 * FIG_PAD_IN + n_gaps * ROW_PANEL_GAP_IN
+    target_w = 3382 / 300
+    width_scale = target_w / raw_w if raw_w > 0 else 1.0
+    panel_widths = [w * width_scale for w in panel_widths]
+    f_slot_w *= width_scale
+    g_slot_w *= width_scale
+    # Keep E/F equal; pad both slightly for ≥ labels on F.
+    label_pad = 0.35
+    f_slot_w += label_pad
+    g_slot_w += label_pad
+    fig_w_in = sum(panel_widths) + 2 * FIG_PAD_IN + n_gaps * ROW_PANEL_GAP_IN + 2 * label_pad
     fig_total_h_in = 2 * row_h + ROW_GAP_IN + 2 * FIG_PAD_IN
     fig = plt.figure(figsize=(fig_w_in, fig_total_h_in), facecolor="white")
 
@@ -1059,7 +1029,7 @@ def plot_fig3_abcdefg(
 
     top_title_y = _title_y_frac_for_row(1, fig_total_h_in)
     slot_x = FIG_PAD_IN
-    for panel_w, title in zip(panel_widths, (PANEL_TITLES[k] for k in "abcde")):
+    for panel_w, title in zip(panel_widths, (PANEL_TITLES[k] for k in "abcd")):
         fig.text(
             (slot_x + 0.5 * panel_w) / fig_w_in,
             top_title_y,
@@ -1071,7 +1041,7 @@ def plot_fig3_abcdefg(
         )
         slot_x += panel_w + ROW_PANEL_GAP_IN
 
-    # --- bottom row: (f), (g) ---
+    # --- bottom row: (e) PRISM, (f) N_LF^max ---
     bot_y0 = _row_base_y_in(0)
     f_x = FIG_PAD_IN
     _draw_panel_f_on_fig(
@@ -1084,12 +1054,24 @@ def plot_fig3_abcdefg(
         content_w_in=f_slot_w,
     )
     g_x = f_x + f_slot_w + ROW_PANEL_GAP_IN
-    ax_g = _add_axes_inches(fig, g_x, bot_y0 + grid_y0_in, g_slot_w, grid_h_in)
+    # Paper Fig 2F also carries the coloured LF label column (same as E).
+    n_rows = len(feat)
+    g_label_w = _draw_lf_label_column(
+        fig,
+        slot_x_in=g_x,
+        grid_y0_in=bot_y0 + grid_y0_in,
+        grid_h_in=grid_h_in,
+        row_h_in=row_h_in,
+        n_rows=n_rows,
+    )
+    ax_g = _add_axes_inches(
+        fig, g_x + g_label_w, bot_y0 + grid_y0_in, g_slot_w - g_label_w, grid_h_in
+    )
     _draw_n_lf_max_on_axes(ax_g, feat)
 
     bot_title_y = _title_y_frac_for_row(0, fig_total_h_in)
-    fig.text((f_x + 0.5 * f_slot_w) / fig_w_in, bot_title_y, PANEL_TITLES["f"], ha="center", va="bottom", fontsize=11, color="0.12")
-    fig.text((g_x + 0.5 * g_slot_w) / fig_w_in, bot_title_y, PANEL_TITLES["g"], ha="center", va="bottom", fontsize=11, color="0.12")
+    fig.text((f_x + 0.5 * f_slot_w) / fig_w_in, bot_title_y, PANEL_TITLES["e"], ha="center", va="bottom", fontsize=11, color="0.12")
+    fig.text((g_x + 0.5 * g_slot_w) / fig_w_in, bot_title_y, PANEL_TITLES["f"], ha="center", va="bottom", fontsize=11, color="0.12")
 
     return _save_figure(fig, out_stem, dpi=dpi)
 
