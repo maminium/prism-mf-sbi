@@ -72,7 +72,6 @@ SHORT = {
     "lf_DT2": r"$\Delta t$2",
     "lf_DT5": r"$\Delta t$5",
     "lf_DT10": r"$\Delta t$10",
-    "lf_MESH8": "M8",
     "lf_MESH4": "M4",
     "lf_HONEY": "Honey",
     "lf_VORO_RELAX5": "Voro+5",
@@ -101,7 +100,6 @@ PANEL_A_LABEL_XYTEXT: dict[str, tuple[float, float]] = {
     "lf_R5": (-12, 8),
     "lf_T05": (0, 10),
     "lf_T025": (6, -9),
-    "lf_MESH8": (6, 9),
     "lf_MESH4": (6, -8),
     "lf_DT2": (7, -3),
     "lf_DT5": (7, 6),
@@ -113,7 +111,6 @@ PANEL_B_LABEL_XYTEXT: dict[str, tuple[float, float]] = {
     "lf_R2": (-16, -12),
     "lf_R5": (8, 4),
     "lf_HONEY": (7, 10),
-    "lf_MESH8": (7, -12),
     "lf_MESH4": (-14, 6),
     "lf_T05": (-6, 10),
     "lf_T025": (7, -10),
@@ -303,7 +300,6 @@ def _panel_b(ax: plt.Axes, feat: pd.DataFrame, metrics: pd.DataFrame) -> None:
     ax.spines["right"].set_visible(False)
 
 
-# Fig 6 bar order: HF baselines, then T / ΔT / mesh+init / K groups.
 FIG6_BAR_LF_ORDER: tuple[str, ...] = (
     "lf_T0125",
     "lf_T025",
@@ -311,7 +307,6 @@ FIG6_BAR_LF_ORDER: tuple[str, ...] = (
     "lf_DT2",
     "lf_DT5",
     "lf_DT10",
-    "lf_MESH8",
     "lf_MESH4",
     "lf_HONEY",
     "lf_VORO_RELAX5",
@@ -319,8 +314,8 @@ FIG6_BAR_LF_ORDER: tuple[str, ...] = (
     "lf_R2",
     "lf_R5",
 )
-# Absolute x separators after HF / T / ΔT / mesh / init groups (research fig3_abcdefgh).
-FIG6_BAR_GROUP_BREAKS: tuple[float, ...] = (2.5, 5.5, 8.5, 10.5, 12.5)
+# Separators after HF / T / ΔT / M4+Honey groups.
+FIG6_BAR_GROUP_BREAKS: tuple[float, ...] = (2.5, 5.5, 8.5, 10.5)
 
 
 def _max_budget_rows(metrics: pd.DataFrame, feat: pd.DataFrame, col: str) -> list[dict]:

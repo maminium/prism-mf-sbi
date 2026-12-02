@@ -209,10 +209,8 @@ def _load_pooled_tarp_curve(exp_dir: Path, method: str) -> tuple[np.ndarray, np.
     return TARP_ALPHAS, mu, mu.copy(), mu.copy(), n_obs
 
 
-def _shared_posterior_limits(all_samples: list[np.ndarray], *, pad_frac: float = 0.08) -> dict[str, tuple[float, float]]:
-    """manuscript Fig 5 window when samples fit: Λ≈[-0.30,0.20], Γ∈[0.0130,0.1543]."""
-    paper_lam = (-0.30, 0.20)
-    paper_gam = (0.0130, 0.1543)
+def _shared_posterior_limits(all_samples: list[np.ndarray], *, pad_frac: float = 0.14) -> dict[str, tuple[float, float]]:
+    """Axis limits from full posterior support (padded) so the joint is not clipped."""
     combined = np.vstack(all_samples)
     lam = combined[:, 0]
     gam = combined[:, 1]
@@ -223,14 +221,8 @@ def _shared_posterior_limits(all_samples: list[np.ndarray], *, pad_frac: float =
         pad = pad_frac * max(hi - lo, 1e-6)
         return float(lo - pad), float(hi + pad)
 
-    if lam_lo >= paper_lam[0] - 0.05 and lam_hi <= paper_lam[1] + 0.05:
-        lam_xlim = paper_lam
-    else:
-        lam_xlim = _pad(lam_lo, lam_hi)
-    if gam_lo >= paper_gam[0] - 0.02 and gam_hi <= paper_gam[1] + 0.05:
-        gam_xlim = paper_gam
-    else:
-        gam_xlim = _pad(gam_lo, gam_hi)
+    lam_xlim = _pad(lam_lo, lam_hi)
+    gam_xlim = _pad(gam_lo, gam_hi)
     return {
         "lam_xlim": lam_xlim,
         "gam_xlim": gam_xlim,
@@ -341,7 +333,7 @@ def _draw_lambda_marginal_sideways(
     ax.axhline(float(theta_true[0]), color=THETA_STAR_COLOR, linewidth=FIG4_CURVE_LW, zorder=5)
     ax.set_ylim(ylim)
     dmax = float(np.nanmax(density)) if np.isfinite(density).any() else 1.0
-    ax.set_xlim(0.0, dmax * 1.08)
+    ax.set_xlim(0.0, dmax * 1.18)
     ax.invert_xaxis()  # reverse: density peaks toward the left
     _apply_fixed_yticks(ax, y_ticks, show_labels=True)
     ax.set_ylabel(PARAM_LABELS[0], fontsize=FIG3_AXIS_LABEL_FONTSIZE, labelpad=4)
@@ -376,6 +368,7 @@ def _draw_joint_panel(
         rasterized=True,
         linewidths=0,
         zorder=2,
+        clip_on=True,
     )
     _kde_2d_contour(ax, samples[:, 1], samples[:, 0], color=color, xlim=xlim, ylim=ylim)
     ax.scatter(
@@ -617,15 +610,8 @@ def plot_posterior_triangle_stacked(
     apply_rcparams()
     all_samples = [samples for *_rest, samples in method_samples]
     limits = _shared_posterior_limits(all_samples)
-    # Fig 5 tick sets when on paper windows.
-    if limits["lam_xlim"] == (-0.30, 0.20):
-        lam_ticks = np.array([-0.30, -0.13, 0.03, 0.20], dtype=float)
-    else:
-        lam_ticks = _four_ticks(limits["lam_xlim"], n=4)
-    if limits["gam_xlim"] == (0.0130, 0.1543):
-        gam_ticks = np.array([0.0130, 0.0601, 0.1072, 0.1543], dtype=float)
-    else:
-        gam_ticks = _four_ticks(limits["gam_xlim"], n=4)
+    lam_ticks = _four_ticks(limits["lam_xlim"], n=4)
+    gam_ticks = _four_ticks(limits["gam_xlim"], n=4)
     sbc_df = load_calibration_sbc_ranks(exp_dir)
     tarp_by_method: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]] = {}
     for method, _label, _color, _stem, _samples in method_samples:

@@ -13,7 +13,6 @@ PAPER_PUPAL_REGIME: dict[str, str] = {
     "lf_T0125": "Fidelity-bound",
     "lf_T025": "Fidelity-bound",
     "lf_MESH4": "Fidelity-bound",
-    "lf_MESH8": "Fidelity-bound",
     "lf_HONEY": "Fidelity-bound",
     "lf_R1": "Affordability-bound",
     "lf_R2": "Affordability-bound",

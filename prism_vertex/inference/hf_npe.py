@@ -62,6 +62,9 @@ def run_hf_npe(
     z_score_x = cfg.get("z_score_x", "independent")
     z_score_theta = cfg.get("z_score_theta", "independent")
     prior_type = str(cfg.get("prior_type", cfg.get("prior", "box"))).lower().strip()
+    validation_fraction = float(cfg.get("validation_fraction", 0.1))
+    if not (0.0 < validation_fraction < 1.0):
+        raise ValueError(f"validation_fraction must be in (0,1), got {validation_fraction!r}")
 
     timer_total = Timer()
     timer_total.start()
@@ -127,7 +130,7 @@ def run_hf_npe(
         training_batch_size=training_batch_size,
         max_num_epochs=max_num_epochs,
         show_train_summary=False,
-        validation_fraction=0.1,
+        validation_fraction=validation_fraction,
     )
     posterior = inference_method.build_posterior(density_estimator).set_default_x(
         torch.as_tensor(x_o, dtype=torch.float32)

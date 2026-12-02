@@ -227,10 +227,7 @@ def run_mf_sbi_core(
     config: Mapping[str, Any] | None = None,
     theta_true: np.ndarray | None = None,
 ) -> MfSbiResult:
-    """
-    MF-SBI: LF active acquisition + truncated-proposal-style truncated proposals,
-    with paper-1 `k%` cost-aware adaptive HF/LF allocation inside each mixed round.
-    """
+    """MF-SBI with LF acquisition and mixed HF/LF rounds."""
     cfg = dict(config or {})
     smoke = bool(cfg.get("inference_smoke", False))
     neural_net = str(cfg.get("neural_net", "nsf")).lower()
@@ -263,6 +260,9 @@ def run_mf_sbi_core(
     lf_warmup_fraction = float(cfg.get("lf_warmup_fraction", 0.5))
     lf_active_fraction = float(cfg.get("lf_active_fraction", 0.2))
     lf_active_rounds = int(cfg.get("lf_active_rounds", 2))
+    validation_fraction = float(cfg.get("validation_fraction", 0.5))
+    if not (0.0 < validation_fraction < 1.0):
+        raise ValueError(f"validation_fraction must be in (0,1), got {validation_fraction!r}")
 
     hf_top_k_percent = float(cfg.get("hf_top_k_percent", 100.0))
     use_phase2_lf_active = bool(cfg.get("use_phase2_lf_active", True))
@@ -365,7 +365,7 @@ def run_mf_sbi_core(
         training_batch_size=max(1, min(lf_training_batch_size, int(theta_lf_t.shape[0]))),
         max_num_epochs=lf_max_num_epochs,
         show_train_summary=False,
-        validation_fraction=0.5,
+        validation_fraction=validation_fraction,
     )
     timer.stop()
     train_seconds += float(timer.elapsed_s)
@@ -417,7 +417,7 @@ def run_mf_sbi_core(
         )
         candidates_t = torch.as_tensor(theta_pool, dtype=torch.float32)
 
-        # paper-1-style floor active count
+        # Floor active count for small batches.
         b_active = max(1, int(active_fraction_lf * b_size)) if b_size > 0 else 0
         b_active = min(b_active, b_size)
         b_rest = b_size - b_active
@@ -485,10 +485,7 @@ def run_mf_sbi_core(
                 training_batch_size=max(1, min(train_bs, int(theta_batch_t.shape[0]))),
                 max_num_epochs=train_epochs,
                 show_train_summary=False,
-                validation_fraction=0.5,
-                # We append simulations sampled from `prior` (proposal=prior => round 0),
-                # but the network has already been trained in earlier batches.
-                # Setting this flag avoids SBI's assertion about missing/incorrect proposal handling.
+                validation_fraction=validation_fraction,
                 force_first_round_loss=True,
             )
             timer.stop()
@@ -566,7 +563,7 @@ def run_mf_sbi_core(
         scores = _ensemble_variance_scores(ensemble_posteriors=ensemble_posteriors, candidates_t=candidates_t)
         order = np.argsort(scores)[::-1]
 
-        # paper-1 k% allocation using remaining budgets + HF share cap
+        # k% HF/LF allocation from remaining budgets.
         if remaining_hf <= 0:
             n_hf_this_round = 0
         elif remaining_lf <= 0:
@@ -704,9 +701,7 @@ def run_mf_sbi_core(
                 training_batch_size=max(1, min(hf_training_batch_size, int(theta_round_t.shape[0]))),
                 max_num_epochs=hf_max_num_epochs,
                 show_train_summary=False,
-                validation_fraction=0.5,
-                # In the first mixed round we sample from the prior, so SBI treats this as "round 0".
-                # We need to allow training with first-round loss even though the network already exists.
+                validation_fraction=validation_fraction,
                 force_first_round_loss=True,
             )
             timer.stop()
@@ -809,7 +804,7 @@ def run_mf_sbi_core(
                     training_batch_size=max(1, min(hf_training_batch_size, int(theta_round_t.shape[0]))),
                     max_num_epochs=hf_max_num_epochs,
                     show_train_summary=False,
-                    validation_fraction=0.5,
+                    validation_fraction=validation_fraction,
                     force_first_round_loss=True,
                 )
                 timer.stop()
@@ -877,6 +872,7 @@ def run_mf_sbi_core(
         "hf_training_batch_size": hf_training_batch_size,
         "lf_max_num_epochs": lf_max_num_epochs,
         "hf_max_num_epochs": hf_max_num_epochs,
+        "validation_fraction": validation_fraction,
         "ensemble_size": ensemble_size,
         "lf_warmup_fraction": lf_warmup_fraction,
         "lf_active_fraction": lf_active_fraction,

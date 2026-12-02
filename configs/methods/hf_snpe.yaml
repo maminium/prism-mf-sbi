@@ -5,6 +5,7 @@ z_score_x: independent
 z_score_theta: independent
 hf_training_batch_size: 200
 hf_max_num_epochs: 200
+validation_fraction: 0.1
 num_rounds: 5
 posterior_mix_alpha: 0.1
 loss_mode: ml

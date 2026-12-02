@@ -98,6 +98,9 @@ def run_hf_snpe(
     diagnostics_method_name = str(cfg.get("diagnostics_method_name", "hf_snpe"))
     loss_mode = str(cfg.get("loss_mode", cfg.get("snpe_loss", "ml"))).lower().strip()
     use_apt_loss = loss_mode in {"snpe_c", "apt", "proposal_corrected", "corrected"}
+    validation_fraction = float(cfg.get("validation_fraction", 0.1))
+    if not (0.0 < validation_fraction < 1.0):
+        raise ValueError(f"validation_fraction must be in (0,1), got {validation_fraction!r}")
 
     timer_total = Timer()
     timer_total.start()
@@ -168,7 +171,7 @@ def run_hf_snpe(
             training_batch_size=max(1, min(training_batch_size, int(theta_t.shape[0]))),
             max_num_epochs=max_num_epochs,
             show_train_summary=False,
-            validation_fraction=0.1,
+            validation_fraction=validation_fraction,
             force_first_round_loss=force_first_round_loss,
         )
         timer.stop()
