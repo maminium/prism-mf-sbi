@@ -26,7 +26,7 @@ pip install -e .
 ./reproduce_figures.sh
 ```
 
-Outputs: `figures/fig1.png`–`fig8.png`, plus TIFF and EPS under `figures/TIFF/` and `figures/EPS/`.
+Outputs: `figures/fig1.png`–`fig8.png`.
 
 ## Repository layout
 
@@ -81,7 +81,7 @@ Model-specific build notes and literature references: `chaste/proliferating_vert
 
 ## Data
 
-Files under `data/` are **processed derivatives** (summary statistics, metrics, posterior samples, calibration SBC/TARP tables) aligned with the Zenodo deposit. Original segmented tissue images from Yan et al. are not redistributed here.
+Files under `data/` are **processed derivatives** (summary statistics, metrics, posterior samples, calibration SBC/TARP tables) aligned with the Zenodo deposit.
 
 ## Verify installation
 
@@ -89,7 +89,7 @@ Files under `data/` are **processed derivatives** (summary statistics, metrics, 
 python scripts/verify_pipeline.py
 ```
 
-Runs import checks, optional Chaste forward simulations (when executables are configured), method smoke tests, and Figs 1–8.
+Runs import checks, optional Chaste forward simulations (when executables are configured), method smoke tests, and Figs.
 
 ## Citation and license
 
