@@ -1,0 +1,18 @@
+# HF-NPE, default preset (single round, prior-sampled training set).
+method: hf_npe
+num_posterior_samples: 2000
+simulation_batch_size: 1000
+training_batch_size: 200
+max_num_epochs: 200
+validation_fraction: 0.1
+neural_net: nsf
+hidden_features: 50
+z_score_x: independent
+z_score_theta: independent
+# prior_type: gaussian | box
+#   gaussian: sbi prior = Normal fitted to the training theta (posterior mass
+#             may extend beyond the prior box).
+#   box     : the task's uniform prior box.
+prior_type: gaussian
+baseline_drop_on_fail: true
+c_hf: 1.0

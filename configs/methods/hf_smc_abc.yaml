@@ -1,0 +1,22 @@
+# HF-SMC-ABC, default preset.  See alternative/hf_smc_abc.yaml for multi-round SMC.
+method: hf_smc_abc
+num_posterior_samples: 2000
+population_size: 300
+# smc_mode: single_round_rejection | multi_round
+#   single_round_rejection: num_initial_pop = min(budget_hf, initial_round_factor*pop)
+#     = 1000 at budget_hf=1000, so sbi never runs an SMC generation (best 300 of 1000).
+#   multi_round: initial population capped at (1 - min_smc_budget_fraction)*budget_hf.
+smc_mode: single_round_rejection
+initial_round_factor: 5
+# num_initial_pop: 500          # explicit override of the smc_mode rule
+min_smc_budget_fraction: 0.5    # multi_round only
+epsilon_decay: 0.2              # next epsilon = 0.2-quantile of accepted distances
+distance_based_decay: true
+kernel: gaussian
+kernel_variance_scale: 0.5      # kernel covariance = 0.5 * weighted population covariance
+algorithm_variant: C
+distance: l2
+simulation_batch_size: 200
+# Failed simulations: false = keep the row (distance 1e9 / penalty summary, always rejected).
+baseline_drop_on_fail: false
+c_hf: 1.0

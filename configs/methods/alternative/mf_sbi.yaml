@@ -1,0 +1,40 @@
+# MF-SBI, alternative preset: APT loss, validation fraction 0.1, ensemble of
+# five, rejection-bounded proposals on the prior support.
+method: mf_sbi
+neural_net: nsf
+hidden_features: 50
+z_score_x: independent
+z_score_theta: independent
+lf_training_batch_size: 200
+hf_training_batch_size: 200
+lf_max_num_epochs: 200
+hf_max_num_epochs: 200
+# Fraction of each training set held out for early stopping.
+validation_fraction: 0.1
+num_rounds: 5
+use_snpe_proposal: true
+posterior_mix_alpha: 0.1
+# n_ensemble: 5 = five networks; final posterior = equal mixture of member samples
+# and NLTP is evaluated on the ensemble.  1 = single network (acquisition by
+# ensemble variance then degenerates to unranked selection).
+n_ensemble: 5
+# loss_mode: ml | apt  (alias force_first_round_loss: true == ml, false == apt)
+#   ml  : active-acquisition and mixed rounds trained with plain maximum likelihood
+#         on all rounds.
+#   apt : atomic SNPE-C / APT correction on non-prior rounds.
+loss_mode: apt
+# proposal_bounds_mode: clip | rejection
+#   clip      : proposals clipped to the prior box with a 1 % interior margin.
+#   rejection : out-of-box proposals discarded and redrawn; in-box rows untouched.
+proposal_bounds_mode: rejection
+active_fraction_lf: 0.2
+candidate_pool_size: 1000
+lf_warmup_fraction: 0.5
+lf_active_fraction: 0.2
+lf_active_rounds: 2
+hf_top_k_percent: 100.0
+baseline_drop_on_fail: true
+num_posterior_samples: 2000
+c_hf: 1.0
+c_lf: 0.0313831175162498
+diagnostics_method_name: mf_sbi

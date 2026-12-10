@@ -1,0 +1,20 @@
+# HF-SNPE, default preset.  See alternative/hf_snpe.yaml for the APT loss.
+method: hf_snpe
+neural_net: nsf
+hidden_features: 50
+z_score_x: independent
+z_score_theta: independent
+hf_training_batch_size: 200
+hf_max_num_epochs: 200
+validation_fraction: 0.1
+num_rounds: 5
+posterior_mix_alpha: 0.1        # fraction of each round drawn from the prior
+# loss_mode: ml | apt
+#   ml  : rounds > 1 trained with the uncorrected first-round (maximum-likelihood)
+#         loss on posterior-prior mixture draws -> targets the proposal posterior.
+#   apt : atomic SNPE-C / APT proposal correction (Greenberg et al. 2019).
+# Alias: force_first_round_loss: true == ml, false == apt.
+loss_mode: ml
+baseline_drop_on_fail: true
+num_posterior_samples: 2000
+c_hf: 1.0
